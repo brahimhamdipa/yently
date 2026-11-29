@@ -372,44 +372,79 @@ export function money(v) {
 // Build a receipt PDF (jsPDF) and return it as a base64 string + a
 // download helper. kind: 'order' | 'hold'.
 export function buildReceiptPdf({ kind, refId, storeName, customer, lines, total, fulfillment, deliveryAddress, locationLabel }) {
-  const doc = new jsPDF()
-  let y = 20
-  doc.setFontSize(18)
-  doc.text('Yently — Receipt', 14, y)
-  y += 10
-  doc.setFontSize(12)
-  doc.text(`${kind === 'hold' ? 'Hold' : 'Order'} #${refId} — ${storeName}`, 14, y)
-  y += 8
-  doc.text(`Customer: ${customer.name} (${customer.email}${customer.phone ? ', ' + customer.phone : ''})`, 14, y)
-  y += 8
-  if (fulfillment) {
-    doc.text(`Fulfillment: ${fulfillment}${deliveryAddress ? ' — ' + deliveryAddress : ''}`, 14, y)
-    y += 8
-  }
-  if (locationLabel) {
-    doc.text(`Location: ${locationLabel}`, 14, y)
-    y += 8
-  }
-  y += 4
+  // Supermarket receipt: 80mm wide (standard thermal receipt paper),
+  // height fitted to the content so nothing prints blank.
+  const W = 80
+  const M = 4
+  const CW = W - M * 2
+  const PRICE_W = 18 // room kept on an item line for the right-aligned price
+  const lh = (size) => size * 0.5 // line height in mm for a font size in pt
+  // The receipt as a list of entries. A text entry wraps to the content
+  // width (leaving room for a right-aligned price when one is given).
+  const entries = []
+  const text = (str, size, opts) => entries.push({ text: String(str == null ? '' : str), size, ...(opts || {}) })
+  const sep = () => entries.push({ sep: true })
+  const gap = (h) => entries.push({ gap: h })
+
+  text('Yently — Receipt', 14, { bold: true, align: 'center' })
+  text(storeName || '', 11, { bold: true, align: 'center' })
+  text(`${kind === 'hold' ? 'Hold' : 'Order'} #${refId}`, 10, { align: 'center' })
+  sep()
+  text(`Customer: ${customer.name} (${customer.email}${customer.phone ? ', ' + customer.phone : ''})`, 9)
+  if (fulfillment) text(`Fulfillment: ${fulfillment}${deliveryAddress ? ' — ' + deliveryAddress : ''}`, 9)
+  if (locationLabel) text(`Location: ${locationLabel}`, 9)
+  sep()
   for (const l of lines) {
-    const line = `${l.name} x ${l.qty || 1} — ${money((l.price || 0) * (l.qty || 1))}`
-    doc.text(line, 14, y)
-    y += 7
-    if (y > 270) { doc.addPage(); y = 20 }
+    const price = money((l.price || 0) * (l.qty || 1))
+    text(`${l.name} x ${l.qty || 1}`, 9, { price })
   }
-  y += 4
-  doc.setFontSize(14)
-  doc.text(`Total: ${money(total)}`, 14, y)
-  y += 12
-  doc.setFontSize(11)
+  sep()
+  text(`Total: ${money(total)}`, 12, { bold: true })
+  gap(2)
   if (kind === 'hold') {
-    doc.text('This item is held by the store until you contact them to', 14, y)
-    y += 6
-    doc.text('arrange pickup or delivery. No payment was taken online —', 14, y)
-    y += 6
-    doc.text('you pay the store when you make your arrangement.', 14, y)
+    text('This item is held by the store until you contact them to arrange pickup or delivery. No payment was taken online — you pay the store when you make your arrangement.', 9, { align: 'center' })
   } else {
-    doc.text('Thank you for ordering with Yently.', 14, y)
+    text('Thank you for ordering with Yently.', 9, { align: 'center' })
+  }
+  text('Powered by YENTLY.com', 8, { align: 'center' })
+
+  // Measure: wrap each entry and add up the height.
+  const measure = new jsPDF({ unit: 'mm', format: [W, 297] })
+  let totalH = M + 2
+  const measured = entries.map((e) => {
+    if (e.sep) { totalH += 4; return { ...e, lines: [] } }
+    if (e.gap) { totalH += e.gap; return { ...e, lines: [] } }
+    measure.setFontSize(e.size)
+    measure.setFont('helvetica', e.bold ? 'bold' : 'normal')
+    const wrapped = measure.splitTextToSize(e.text, e.price ? CW - PRICE_W : CW)
+    totalH += wrapped.length * lh(e.size)
+    return { ...e, lines: wrapped }
+  })
+  totalH += M + 2
+  if (totalH < 50) totalH = 50
+
+  // Render on an 80mm page exactly that tall.
+  const doc = new jsPDF({ unit: 'mm', format: [W, totalH], orientation: 'portrait' })
+  let y = M + 2
+  for (const e of measured) {
+    if (e.sep) {
+      doc.setDrawColor(150)
+      doc.setLineDashPattern([1, 1])
+      doc.setLineWidth(0.2)
+      doc.line(M, y + 1, W - M, y + 1)
+      doc.setLineDashPattern([])
+      y += 4
+      continue
+    }
+    if (e.gap) { y += e.gap; continue }
+    doc.setFontSize(e.size)
+    doc.setFont('helvetica', e.bold ? 'bold' : 'normal')
+    e.lines.forEach((t, i) => {
+      const x = e.align === 'center' ? W / 2 : e.align === 'right' ? W - M : M
+      doc.text(t, x, y, { align: e.align || 'left' })
+      if (i === 0 && e.price) doc.text(e.price, W - M, y, { align: 'right' })
+      y += lh(e.size)
+    })
   }
   const base64 = doc.output('datauristring').split(',')[1]
   const download = (filename) => doc.save(filename)
