@@ -1361,6 +1361,55 @@
       if (currentView === 'receipt' && receiptOrders.length === 0) renderReceiptLocal();
     });
   }
+  /* ---------- Receipt printing: a clean 80mm supermarket-style receipt ----------
+     The receipt is built from the order data — never a copy of the on-screen
+     card — so no button (Print receipt / Delete) can ever appear in the
+     printout. The page prints at receipt size: the body gets the
+     print-receipt class, which narrows #print-area to 80mm in the print
+     stylesheet. window.print() is called synchronously inside the tap
+     handler (a real user gesture). On iOS Safari the print sheet is
+     non-blocking, so cleanup waits for afterprint — never right after
+     window.print(), or the print preview would come out empty. */
+  function receiptHtml(shopName, title, dateStr, items) {
+    var total = 0;
+    var rows = '';
+    (items || []).forEach(function (it) {
+      var line = (Number(it.price) || 0) * (Number(it.qty) || 0);
+      total += line;
+      rows += '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(it.qty) + ' × ' + esc(it.name) + '</span><span style="white-space:nowrap;">' + money(line) + '</span></div>';
+    });
+    var dash = '<div style="border-top:1px dashed #999;margin:6px 0;"></div>';
+    return '<div class="receipt" style="width:80mm;max-width:80mm;margin:0;padding:0 2mm;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:12px;color:#000;">' +
+      '<h3 style="text-align:center;margin:0 0 2px;font-size:15px;">' + esc(shopName || '') + '</h3>' +
+      '<p style="text-align:center;margin:0 0 4px;font-size:11px;">Receipt</p>' + dash +
+      '<p style="margin:0 0 2px;"><b>' + esc(title) + '</b></p>' +
+      '<p style="margin:0 0 4px;font-size:11px;">' + esc(dateStr) + '</p>' + dash +
+      rows + dash +
+      '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;"><span>Total</span><span>' + money(total) + '</span></div>' + dash +
+      '<p style="text-align:center;margin:6px 0 0;font-size:11px;">Thank you!</p>' +
+      '<p style="text-align:center;margin:2px 0 0;font-size:10px;">Powered by YENTLY.com</p></div>';
+  }
+  function doPrint(html, isReceipt) {
+    var area = $('print-area');
+    if (!area) { window.print(); return; }
+    area.innerHTML = html;
+    if (isReceipt) document.body.classList.add('print-receipt');
+    else document.body.classList.remove('print-receipt');
+    window.print();
+  }
+  // After the print sheet closes (printed or cancelled), clear the print
+  // area and drop receipt mode, and force a reflow so iOS Safari drops any
+  // print styling it held on to — that stuck styling is what made the page
+  // look frozen after cancelling a print.
+  if (!window.__yentlyAfterPrint) {
+    window.__yentlyAfterPrint = true;
+    window.addEventListener('afterprint', function () {
+      var area = $('print-area');
+      if (area) area.innerHTML = '';
+      document.body.classList.remove('print-receipt');
+      void document.body.offsetHeight;
+    });
+  }
   function renderReceipt() {
     var el = $('view-receipt');
     var list = receiptOrders.slice().reverse(); // newest first
@@ -1397,8 +1446,12 @@
     el.innerHTML = html;
     el.querySelectorAll('[data-print]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var card = btn.closest('.card');
-        if (card) { $('print-area').innerHTML = card.outerHTML; window.print(); }
+        var id = Number(btn.getAttribute('data-print'));
+        var order = null;
+        receiptOrders.forEach(function (o) { if (o.id === id) order = o; });
+        if (!order) return;
+        var d = order.data || {};
+        doPrint(receiptHtml(data && data.name, 'Table ' + (d.table || '') + ' — ' + (order.status === 'done' ? 'Fulfilled' : 'Active'), new Date(d.createdAt || order.created_at).toLocaleString(), d.items || []), true);
       });
     });
     el.querySelectorAll('[data-delreceipt]').forEach(function (btn) {
@@ -1453,8 +1506,9 @@
     el.innerHTML = html;
     el.querySelectorAll('[data-print]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var wrap = el.querySelector('[data-receipt="' + btn.getAttribute('data-print') + '"] .card');
-        if (wrap) { $('print-area').innerHTML = wrap.outerHTML; window.print(); }
+        var o = myOrders.slice().reverse()[Number(btn.getAttribute('data-print'))];
+        if (!o) return;
+        doPrint(receiptHtml(data && data.name, 'Table ' + o.table, new Date(o.createdAt).toLocaleString(), o.items || []), true);
       });
     });
   }
@@ -1568,7 +1622,7 @@
       if (!$('reports-print-style')) {
         var st = document.createElement('style');
         st.id = 'reports-print-style';
-        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } }';
+        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area button { display: none !important; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } body.print-receipt #print-area { width: 80mm; } }';
         document.head.appendChild(st);
       }
     }
@@ -1624,13 +1678,7 @@
     if (!body) return;
     var title = 'Reports' + (lastReports && lastReports.shop_name ? ' — ' + lastReports.shop_name : '');
     var range = (lastReports && (lastReports.from || lastReports.to)) ? ' (' + (lastReports.from || '…') + ' to ' + (lastReports.to || '…') + ')' : '';
-    var area = $('print-area');
-    if (area) {
-      area.innerHTML = '<div style="font-family:sans-serif;"><h2>' + esc(title) + '</h2><p>' + esc(range) + '</p>' + body.innerHTML + '</div>';
-      window.print();
-    } else {
-      window.print();
-    }
+    doPrint('<div style="font-family:sans-serif;"><h2>' + esc(title) + '</h2><p>' + esc(range) + '</p>' + body.innerHTML + '</div>', false);
   }
 
   function renderSetup() {
