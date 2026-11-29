@@ -179,8 +179,8 @@ export function ItemForm({ draft, setDraft, onSubmit, submitLabel, onCancel, pro
       <input required placeholder="Item name" value={draft.name || ''} onChange={e => setDraft({ ...draft, name: e.target.value })} />
       <input required placeholder="Price" type="number" step="0.01" min="0" value={draft.price ?? ''} onChange={e => setDraft({ ...draft, price: e.target.value })} />
       <textarea placeholder="Description" value={draft.description || ''} onChange={e => setDraft({ ...draft, description: e.target.value })} />
-      <input placeholder="Delivery address (where delivery comes from)" value={draft.delivery_address || ''} onChange={e => setDraft({ ...draft, delivery_address: e.target.value })} />
-      <input placeholder="Pickup address (where to pick up)" value={draft.pickup_address || ''} onChange={e => setDraft({ ...draft, pickup_address: e.target.value })} />
+      <input placeholder="Delivery address (where delivery comes from)" value={draft.delivery_address || ''} onChange={e => setDraft({ ...draft, delivery_address: e.target.value })} disabled={!draft.delivery} />
+      <input placeholder="Pickup address (where to pick up)" value={draft.pickup_address || ''} onChange={e => setDraft({ ...draft, pickup_address: e.target.value })} disabled={!draft.pickup} />
       <label><input type="checkbox" checked={!!draft.delivery} onChange={e => setDraft({ ...draft, delivery: e.target.checked })} /> Delivery available</label>
       <label><input type="checkbox" checked={!!draft.pickup} onChange={e => setDraft({ ...draft, pickup: e.target.checked })} /> Pickup available</label>
       <label><input type="checkbox" checked={!!draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} /> Show this item on the site (uncheck to hide it)</label>
@@ -285,7 +285,7 @@ export function ToPickForm({ draft, setDraft, onSubmit, submitLabel, onCancel })
     <form onSubmit={onSubmit} className="form-card">
       <input required placeholder="Location name" value={draft.tname || ''} onChange={e => setDraft({ ...draft, tname: e.target.value })} />
       <input placeholder="Address" value={draft.taddress || ''} onChange={e => setDraft({ ...draft, taddress: e.target.value })} />
-      <input placeholder="City" value={draft.tcity || ''} onChange={e => setDraft({ ...draft, city: e.target.value })} />
+      <input placeholder="City" value={draft.tcity || ''} onChange={e => setDraft({ ...draft, tcity: e.target.value })} />
       <input placeholder="State" value={draft.tstate || ''} onChange={e => setDraft({ ...draft, tstate: e.target.value })} />
       <input placeholder="Zip code" value={draft.tzip || ''} onChange={e => setDraft({ ...draft, tzip: e.target.value })} />
       <input placeholder="Country" value={draft.tcountry || ''} onChange={e => setDraft({ ...draft, tcountry: e.target.value })} />
