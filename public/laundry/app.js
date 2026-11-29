@@ -1392,7 +1392,7 @@
       if (!$('reports-print-style')) {
         var st = document.createElement('style');
         st.id = 'reports-print-style';
-        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } }';
+        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area button { display: none !important; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } body.print-receipt #print-area { width: 80mm; } }';
         document.head.appendChild(st);
       }
     }
@@ -1448,6 +1448,7 @@
     if (!body) return;
     var title = 'Reports' + (lastReports && lastReports.shop_name ? ' — ' + lastReports.shop_name : '');
     var range = (lastReports && (lastReports.from || lastReports.to)) ? ' (' + (lastReports.from || '…') + ' to ' + (lastReports.to || '…') + ')' : '';
+    document.body.classList.remove('print-receipt'); // reports print full-width, never receipt-size
     var area = $('print-area');
     if (area) {
       area.innerHTML = '<div style="font-family:sans-serif;"><h2>' + esc(title) + '</h2><p>' + esc(range) + '</p>' + body.innerHTML + '</div>';
