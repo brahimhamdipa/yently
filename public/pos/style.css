@@ -69,7 +69,9 @@ label { font-weight: 600; font-size: 14px; }
 @media print {
   body * { visibility: hidden; }
   #print-area, #print-area * { visibility: visible; }
+  #print-area button { display: none !important; }
   #print-area { display: block; position: absolute; top: 0; left: 0; width: 100%; }
+  body.print-receipt #print-area { width: 80mm; }
 }
 /* Icon picture: one small square image next to the business name. */
 .brand img.site-icon { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; flex: none; }

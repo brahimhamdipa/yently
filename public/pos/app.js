@@ -1312,22 +1312,53 @@
       });
     });
   }
+  /* ---------- Receipt printing: a clean 80mm supermarket-style receipt ----------
+     The receipt is built from the sale data — never a copy of the on-screen
+     card — so no button can ever appear in the printout. The body gets the
+     print-receipt class, which narrows #print-area to 80mm in the print
+     stylesheet. window.print() is called synchronously inside the tap
+     handler (a real user gesture). On iOS Safari the print sheet is
+     non-blocking, so cleanup waits for afterprint — never right after
+     window.print(), or the print preview would come out empty. */
+  function doPrint(html, isReceipt) {
+    var area = $('print-area');
+    if (!area) { window.print(); return; }
+    area.innerHTML = html;
+    if (isReceipt) document.body.classList.add('print-receipt');
+    else document.body.classList.remove('print-receipt');
+    window.print();
+  }
+  // After the print sheet closes (printed or cancelled), clear the print
+  // area and drop receipt mode, and force a reflow so iOS Safari drops any
+  // print styling it held on to — that stuck styling is what made the page
+  // look frozen after cancelling a print.
+  if (!window.__yentlyAfterPrint) {
+    window.__yentlyAfterPrint = true;
+    window.addEventListener('afterprint', function () {
+      var area = $('print-area');
+      if (area) area.innerHTML = '';
+      document.body.classList.remove('print-receipt');
+      void document.body.offsetHeight;
+    });
+  }
   function printReceipt() {
     if (!lastReceipt) return;
     var r = lastReceipt;
-    var h = '<div style="font-family:system-ui,sans-serif;max-width:420px;margin:0 auto">' +
-      '<h3 style="text-align:center">' + esc(store.name) + '</h3>' +
-      '<p style="text-align:center">Receipt ' + esc(r.ref) + '</p>';
+    var dash = '<div style="border-top:1px dashed #999;margin:6px 0;"></div>';
+    var h = '<div class="receipt" style="width:80mm;max-width:80mm;margin:0;padding:0 2mm;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:12px;color:#000;">' +
+      '<h3 style="text-align:center;margin:0 0 2px;font-size:15px;">' + esc(store.name) + '</h3>' +
+      '<p style="text-align:center;margin:0 0 4px;font-size:11px;">Receipt ' + esc(r.ref) + '</p>' + dash;
     (r.items || []).forEach(function (l) {
-      h += '<div style="display:flex;justify-content:space-between"><span>' + esc(l.name) + ' × ' + l.qty + '</span><span>' + money(Number(l.price) * l.qty) + '</span></div>';
+      h += '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(l.name) + ' × ' + l.qty + '</span><span style="white-space:nowrap;">' + money(Number(l.price) * l.qty) + '</span></div>';
     });
-    h += '<div style="display:flex;justify-content:space-between"><span>Subtotal</span><span>' + money(r.subtotal) + '</span></div>' +
+    h += dash +
+      '<div style="display:flex;justify-content:space-between"><span>Subtotal</span><span>' + money(r.subtotal) + '</span></div>' +
       '<div style="display:flex;justify-content:space-between"><span>Tax</span><span>' + money(r.tax) + '</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><b>Total</b><b>' + money(r.total) + '</b></div>';
+      '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;"><span>Total</span><span>' + money(r.total) + '</span></div>';
     if (Number(r.change || 0) > 0) h += '<div style="display:flex;justify-content:space-between"><span>Change</span><span>' + money(r.change) + '</span></div>';
-    h += '<p style="text-align:center">' + esc(store.receiptMessage || 'Thank you!') + '</p></div>';
-    $('print-area').innerHTML = h;
-    window.print();
+    h += dash + '<p style="text-align:center;margin:6px 0 0;font-size:11px;">' + esc(store.receiptMessage || 'Thank you!') + '</p>' +
+      '<p style="text-align:center;margin:2px 0 0;font-size:10px;">Powered by YENTLY.com</p></div>';
+    doPrint(h, true);
   }
 
   /* ---------- Barcode scanner (phone camera) ---------- */
@@ -1462,7 +1493,7 @@
       if (!$('reports-print-style')) {
         var st = document.createElement('style');
         st.id = 'reports-print-style';
-        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } }';
+        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area button { display: none !important; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } body.print-receipt #print-area { width: 80mm; } }';
         document.head.appendChild(st);
       }
     }
@@ -1518,13 +1549,7 @@
     if (!body) return;
     var title = 'Reports' + (lastReports && lastReports.shop_name ? ' — ' + lastReports.shop_name : '');
     var range = (lastReports && (lastReports.from || lastReports.to)) ? ' (' + (lastReports.from || '…') + ' to ' + (lastReports.to || '…') + ')' : '';
-    var area = $('print-area');
-    if (area) {
-      area.innerHTML = '<div style="font-family:sans-serif;"><h2>' + esc(title) + '</h2><p>' + esc(range) + '</p>' + body.innerHTML + '</div>';
-      window.print();
-    } else {
-      window.print();
-    }
+    doPrint('<div style="font-family:sans-serif;"><h2>' + esc(title) + '</h2><p>' + esc(range) + '</p>' + body.innerHTML + '</div>', false);
   }
 
   function renderSetup() {
