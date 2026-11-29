@@ -571,7 +571,9 @@ export default function CartCheckout({ products, onOrderPlaced }) {
             <input required placeholder="Email" type="email" value={customer.email} onChange={e => setCustomer({ ...customer, email: e.target.value })} />
           </div>
           <input placeholder="Phone" value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} />
-          <textarea placeholder="Your delivery address (needed for delivery orders)" value={customer.address} onChange={e => setCustomer({ ...customer, address: e.target.value })} />
+          {sections.some(s => s.lines.every(l => l.delivery)) && (
+            <textarea placeholder="Your delivery address (needed for delivery orders)" value={customer.address} onChange={e => setCustomer({ ...customer, address: e.target.value })} />
+          )}
           {sections.map(section => {
             const fulfillment = effFulfillment(section)
             const canDeliver = section.lines.every(l => l.delivery)
@@ -596,6 +598,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
                   </div>
                 ))}
                 <p className="cart-total">Section total: <b>{money(total)}</b></p>
+                {!canDeliver && canPickup && <p className="hint">Pickup only for this store. Click Pickup below to choose the place where you want your order delivered.</p>}
                 <div className="trip-tabs fulfill-tabs">
                   {canDeliver && <button type="button" className={chosen[section.key] === 'delivery' ? 'active' : ''} onClick={() => section.kind === 'grocery' ? handleGroceryClick(section, 'delivery') : handleFulfillClick(section, 'delivery')}>🚚 Delivery</button>}
                   {canPickup && <button type="button" className={chosen[section.key] === 'pickup' ? 'active' : ''} onClick={() => section.kind === 'grocery' ? handleGroceryClick(section, 'pickup') : handleFulfillClick(section, 'pickup')}>🏪 Pickup</button>}
@@ -663,6 +666,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
             <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: 20, width: '100%', maxWidth: 520, maxHeight: '80vh', overflowY: 'auto', position: 'relative' }}>
               <button type="button" onClick={closePopup} aria-label="Close" style={{ position: 'absolute', top: 8, right: 12, fontSize: 20, lineHeight: 1, background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
               <h3 style={{ marginTop: 0, paddingRight: 24 }}>{popup.mode === 'delivery' ? 'Choose a delivery location' : 'Choose a pickup location'}</h3>
+              {popup.mode === 'pickup' && <p className="hint" style={{ marginTop: 4 }}>Choose the place where you want your order delivered — your order will be brought there.</p>}
               <input placeholder="Search locations..." value={popupQuery} onChange={e => setPopupQuery(e.target.value)} autoFocus style={{ width: '100%', boxSizing: 'border-box', fontSize: 16 }} />
               <div style={{ marginTop: 12 }}>
                 {rows.length === 0 && <p className="hint">No locations match.</p>}
