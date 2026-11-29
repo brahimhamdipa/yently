@@ -16,6 +16,14 @@ const FAQ_SECTIONS = [
         a: 'Yently is one place for everything a small business — and a family — needs: business systems, flight tickets, shopping, and cars. A restaurant, a shop, a school or a family should not need ten different websites to get things done. Our promise is: "Everything you need, gently in one place".',
       },
       {
+        q: 'Why choosing Yently?',
+        a: [
+          'Because everything you need is in one place — and it is built for you, not left for you to build. Twelve business systems (Restaurant, POS, Barber, Dealer, Employee, Bodyshop, Houses, Doctor, Holiday, Car Rental, Laundry and Gym), plus Simple Website, Yently Kids for your children, flight tickets, shopping and cars. One place, one login, one team looking after it all — instead of ten different websites, ten subscriptions and ten headaches.',
+          'Because the price is honest. No setup fee, and no commission on what you sell — what your customers pay you is yours. Systems start at $10/month, the first month is free on every system, and the more you take the less you pay: 2 plans get 10% off, 3 plans 15% off, and 4 or more plans 20% off, automatically. And you can cancel any time, free — your system stays live until the end of the month you already paid for.',
+          'Because the quality is real. We build your page for you, we host it and we keep it running. You get a Setup login to change anything yourself, step-by-step guides and videos for every system, and a team that answers you. And very soon, your shop will take card payments too — your customers will be able to pay by credit or debit card at checkout, with a card reader we send you, a guide, a video, and a video call to help you set it up. That is Yently: everything you need, gently in one place.',
+        ],
+      },
+      {
         q: 'When does Yently open?',
         a: 'We officially open in early 2027. Everything on this site is ready for launch — you can browse the systems, the shop, cars and flights now, and order when we open.',
       },
