@@ -25,7 +25,7 @@ export default function ProductsPage({ go }) {
   const [subcats, setSubcats] = useState([])
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [justAdded, setJustAdded] = useState('')
+  const [justAdded, setJustAdded] = useState(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [selCats, setSelCats] = useState([])
   const [selSubs, setSelSubs] = useState([])
@@ -102,8 +102,8 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
     const rows = (itemVariants?.[item.id]) || []
     const variant = picked[item.id] || (rows.length === 1 ? rows[0] : null)
     addStore(item, 1, variant)
-    setJustAdded(item.name)
-    setTimeout(() => setJustAdded(''), 4000)
+    setJustAdded(item.id)
+    setTimeout(() => setJustAdded(null), 4000)
   }
 
   // A scanned barcode opens the matching item's detail page; when no
@@ -129,7 +129,6 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
         {count > 0 && (
           <p><button type="button" className="link-btn" onClick={() => go('grocery-cart')}>🛒 View My Cart ({count})</button></p>
         )}
-        {justAdded && <p className="status">✓ “{justAdded}” added to your cart.</p>}
         <div className="filters">
           <button type="button" onClick={() => setFilterOpen(true)} aria-label="Filter products" title="Filter products">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18" /><path d="M7 12h10" /><path d="M10 19h4" /></svg>
@@ -177,6 +176,11 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
                   <button disabled={out || !complete} onClick={() => addToCart(item)}>{out ? 'Out of stock' : 'Add to cart'}</button>
                   <button className="btn-soft" onClick={() => go('item-detail', item.id)}>View details →</button>
                 </div>
+                {justAdded === item.id && (
+                  <p className="status">
+                    ✓ Added to your cart. <button type="button" className="link-btn" onClick={() => go('grocery-cart')}>View My Cart ({count})</button>
+                  </p>
+                )}
               </div>
             </div>
           )
