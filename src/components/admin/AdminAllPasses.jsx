@@ -529,7 +529,7 @@ export default function AdminAllPasses() {
       // A deleted shop must not leave its owner email behind for a
       // future shop that reuses the same slug.
       if (SHOP_TABLES.includes(r.table)) {
-        await supabase.rpc('set_shop_owner_email', { p_owner_type: r.ownerType, p_owner_key: r.ownerKey, p_email: '' }).catch(() => {})
+        await supabase.rpc('set_shop_owner_email', { p_owner_type: r.ownerType, p_owner_key: r.ownerKey, p_email: '' }).then(() => {}, () => {})
       }
       setStatus(`✓ Deleted "${deleteLabel(r)}".`)
       setConfirmDelete(null)
