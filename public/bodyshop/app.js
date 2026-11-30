@@ -576,6 +576,7 @@
   var editCustomerId = null; // customer being edited, null = adding
   var delJobId = null; // job id awaiting an in-page delete confirmation
   var delEstId = null; // estimate id awaiting an in-page delete confirmation
+  var estEditId = null; // estimate being edited, null = adding
   var delCustId = null; // customer id awaiting an in-page delete confirmation
   var delCarId = null; // loan car id awaiting an in-page delete confirmation
   var clearJobsConfirm = false; // true while the clear-all-jobs confirmation is open
@@ -1100,7 +1101,7 @@
     var rows = (shopData.estimates || []).filter(function (e) { return estMatches(e, q); }).map(function (e) {
       var total = (Number(e.parts) || 0) + (Number(e.labour) || 0);
       var actions = e.status === 'Pending'
-        ? '<button class="small" data-accept="' + e.id + '">Accept</button> <button class="small secondary" data-decline="' + e.id + '">Decline</button> ' : '';
+        ? '<button class="small" data-accept="' + e.id + '">Accept</button> <button class="small secondary" data-decline="' + e.id + '">Decline</button> <button class="small secondary" data-edit-est="' + e.id + '">Edit</button> ' : '';
       return '<tr><td>' + esc(e.number) + '</td><td>' + esc(e.customer) + '</td><td>' + esc(e.vehicle) + '</td>' +
         '<td>' + money(e.parts) + '</td><td>' + money(e.labour) + '</td><td>' + money(total) + '</td>' +
         '<td>' + esc(e.status) + '</td><td>' + esc(e.note) + '</td>' +
@@ -1137,6 +1138,18 @@
           .catch(function (e) { estStatus = 'Error: ' + e.message; renderEstimates(); });
       });
     });
+    tb.querySelectorAll('[data-edit-est]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        estEditId = Number(b.getAttribute('data-edit-est'));
+        renderEstimates();
+        /* The form sits below the table — bring it into view and put
+           the cursor in the Parts field, where the price goes. */
+        var card = $('est-form');
+        if (card) card.scrollIntoView();
+        var f = $('est-parts');
+        if (f) f.focus();
+      });
+    });
     tb.querySelectorAll('[data-del-est]').forEach(function (b) {
       b.addEventListener('click', function () {
         delEstId = Number(b.getAttribute('data-del-est'));
@@ -1151,7 +1164,7 @@
         var id = Number(b.getAttribute('data-del-est-yes'));
         b.disabled = true;
         rpc('delete_bodyshop_estimate', { p_slug: SLUG, p_epass: empPass, p_estimate_id: id })
-          .then(function () { delEstId = null; estStatus = ''; return loadData(true); })
+          .then(function () { delEstId = null; if (estEditId === id) estEditId = null; estStatus = ''; return loadData(true); })
           .then(function () { renderEstimates(); })
           .catch(function (e) { delEstId = null; estStatus = 'Error: ' + e.message; renderEstimates(); });
       });
@@ -1169,8 +1182,10 @@
     }
     var finishedEst = (shopData.estimates || []).filter(function (e) { return e.status === 'Accepted' || e.status === 'Declined'; }).length;
     var stayingEst = (shopData.estimates || []).length - finishedEst;
+    var editing = (shopData.estimates || []).filter(function (e) { return e.id === estEditId; })[0];
+    if (estEditId != null && !editing) estEditId = null; // the row being edited is gone (deleted) — back to adding
     el.innerHTML = '<h2>Estimates — ' + esc(shop.name) + '</h2>' +
-      '<div class="note">Accepting a pending estimate marks it Accepted and raises a job for it on the Jobs tab. Declining closes it without a job. Staff can also add an estimate below — a customer asking in person, or one that came in by phone.</div>' +
+      '<div class="note">Accepting a pending estimate marks it Accepted and raises a job for it on the Jobs tab. Declining closes it without a job. Tap Edit on a pending estimate to fill in its prices first — a customer request arrives with $0 Parts and Labour. Staff can also add an estimate below — a customer asking in person, or one that came in by phone.</div>' +
       (clearEstConfirm
         ? '<p><b>Clear all ' + finishedEst + ' finished estimate' + (finishedEst === 1 ? '' : 's') + ' (Accepted or Declined)?</b> ' + stayingEst + ' pending estimate' + (stayingEst === 1 ? '' : 's') + ' will stay.</p><div class="row"><button class="small danger" data-clear-est-yes>Yes, clear all</button><button class="small secondary" data-clear-est-no>Keep them</button></div>'
         : ((shopData.estimates || []).length ? '<div class="row"><button class="small danger" data-clear-est>Clear all estimates</button></div>' : '')) +
@@ -1178,13 +1193,14 @@
       '<label>Search estimates</label><input id="est-search" type="text" value="' + esc(estSearch) + '" placeholder="Estimate no., customer, or vehicle…">' +
       '<div class="table-wrap"><table class="data"><thead><tr><th>Estimate no.</th><th>Customer</th><th>Vehicle</th><th>Parts</th><th>Labour</th><th>Total</th><th>Status</th><th>Note</th><th></th></tr></thead>' +
       '<tbody id="est-rows"></tbody></table></div>' +
-      '<div class="card"><h3>Add an estimate</h3>' +
-      '<label>Customer</label><input id="est-customer" type="text">' +
-      '<label>Vehicle</label><input id="est-vehicle" type="text">' +
-      '<label>Parts ($)</label><input id="est-parts" type="number" min="0" step="0.01" inputmode="decimal">' +
-      '<label>Labour ($)</label><input id="est-labour" type="number" min="0" step="0.01" inputmode="decimal">' +
-      '<label>Note</label><input id="est-note" type="text">' +
-      '<div class="row"><button id="est-add">Add estimate</button></div>' +
+      '<div class="card" id="est-form"><h3>' + (editing ? 'Edit estimate — ' + esc(editing.number) : 'Add an estimate') + '</h3>' +
+      '<label>Customer</label><input id="est-customer" type="text" value="' + esc(editing ? editing.customer : '') + '">' +
+      '<label>Vehicle</label><input id="est-vehicle" type="text" value="' + esc(editing ? editing.vehicle : '') + '">' +
+      '<label>Parts ($)</label><input id="est-parts" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(editing ? editing.parts : '') + '">' +
+      '<label>Labour ($)</label><input id="est-labour" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(editing ? editing.labour : '') + '">' +
+      '<label>Note</label><input id="est-note" type="text" value="' + esc(editing ? editing.note : '') + '">' +
+      '<div class="row"><button id="est-add">' + (editing ? 'Save changes' : 'Add estimate') + '</button>' +
+      (editing ? '<button id="est-cancel" class="secondary">Cancel</button>' : '') + '</div>' +
       '<p class="error" id="est-err" hidden></p></div>';
     renderEstimatesRows();
     $('est-search').addEventListener('input', function (e) { estSearch = e.target.value; renderEstimatesRows(); });
@@ -1217,11 +1233,20 @@
         parts: parseFloat($('est-parts').value) || 0,
         labour: parseFloat($('est-labour').value) || 0,
         status: 'Pending', note: $('est-note').value.trim() };
+      /* Editing reuses the same save — the server updates the row
+         when the record carries its id (see save_bodyshop_estimate).
+         The number is kept so the estimate keeps its EST- number. */
+      if (editing) { rec.id = editing.id; rec.number = editing.number; }
       rpc('save_bodyshop_estimate', { p_slug: SLUG, p_epass: empPass, p_estimate: rec })
-        .then(function () { estStatus = ''; return loadData(true); })
+        .then(function () {
+          estStatus = editing ? 'Estimate ' + editing.number + ' updated — Parts and Labour saved.' : '';
+          estEditId = null;
+          return loadData(true);
+        })
         .then(function () { renderEstimates(); })
         .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
     });
+    if (editing) $('est-cancel').addEventListener('click', function () { estEditId = null; renderEstimates(); });
   }
 
   /* ---------- Customers (employee password) ---------- */
