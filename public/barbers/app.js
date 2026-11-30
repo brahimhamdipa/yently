@@ -1252,7 +1252,7 @@
       if (!$('reports-print-style')) {
         var st = document.createElement('style');
         st.id = 'reports-print-style';
-        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area button { display: none !important; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } body.print-receipt #print-area { width: 80mm; } }';
+        st.textContent = '@media print { body > *:not(#app) { display: none !important; } #app > *:not(#print-area) { display: none !important; } #print-area { display: block; position: absolute; left: 0; top: 0; width: 100%; } #print-area button { display: none !important; } body.print-receipt #print-area { width: 80mm; } }';
         document.head.appendChild(st);
       }
     }
