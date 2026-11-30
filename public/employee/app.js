@@ -872,8 +872,11 @@
     renderEmpList();
   }
 
-  /* ---------- Employee password gate (Log Time + Records) ---------- */
-  /* Employee password gate (Log Time + Records). The prompt is
+  /* ---------- Employee password gate (Records) ---------- */
+  /* Employee password gate (Records). The shared team password still
+     guards the Records tab — viewing everyone's time and deleting
+     records. Log Time no longer uses it; each employee has their
+     own password now. The prompt is
      rendered into whichever view container it is given, so the
      lookups MUST stay scoped to that container: both views live in
      the DOM at once, and a global getElementById would wire the
@@ -904,11 +907,15 @@
     });
   }
 
-  /* ---------- Log Time (employee password) ---------- */
+  /* ---------- Log Time (each employee's own password) ---------- */
+  /* No shared team password here any more: the employee picks their
+     own name and enters their own password, and the server checks it
+     before recording the time — so nobody can log time under someone
+     else's name. The shared team password still guards the Records
+     tab. */
   function renderLog() {
     var el = $('view-log');
     if (!biz) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
-    if (passLocked && !empUnlocked) { empGate(el, 'Log Time', renderLog); return; }
     var list = biz.staff || [];
     if (!list.length) {
       el.innerHTML = '<h2>Log Time</h2><div class="card"><p class="info">No employees yet — the owner adds staff in Setup.</p></div>';
@@ -919,8 +926,10 @@
         esc(s.name) + ' (' + esc(s.code || '') + ')</option>';
     }).join('');
     el.innerHTML = '<h2>Log Time — ' + esc(biz.name) + '</h2><div class="card">' +
-      '<p class="info">Record a clock-in (and a clock-out, when the shift ends). The record is shared with the business, and a copy is emailed to Yently.</p>' +
+      '<p class="info">Record a clock-in (and a clock-out, when the shift ends). Pick your own name and enter your own password — you can only log time as yourself. The record is shared with the business, and a copy is emailed to Yently.</p>' +
       '<label>Employee</label><select id="lg-emp">' + opts + '</select>' +
+      '<label>Your password</label><input id="lg-pass" type="password" autocomplete="current-password">' +
+      '<p class="info" id="lg-pass-hint"></p>' +
       '<label>Date</label><input id="lg-date" type="date" value="' + todayStr() + '">' +
       '<label>Clock in</label><input id="lg-in" type="time" value="' + nowTime() + '">' +
       '<label>Clock out (optional)</label><input id="lg-out" type="time">' +
@@ -928,12 +937,26 @@
       '<div class="row"><button id="lg-submit">Log time</button></div>' +
       '<p class="error" id="lg-err" hidden></p>' +
       '<div id="lg-done" style="margin-top:12px"></div></div>';
+    var empSel = $('lg-emp');
+    if (empSel) empSel.addEventListener('change', updateLogPassHint);
+    updateLogPassHint();
     $('lg-submit').addEventListener('click', submitLog);
+  }
+  /* Warns when the picked employee has no password yet, so the
+     employee knows to ask the owner instead of guessing. */
+  function updateLogPassHint() {
+    var hint = $('lg-pass-hint');
+    if (!hint) return;
+    var emp = staffByCode($('lg-emp').value);
+    hint.textContent = (emp && emp.has_pass === false)
+      ? 'No password is set for this employee yet — ask the owner to set one in Setup.'
+      : '';
   }
   function submitLog() {
     var err = $('lg-err');
     var code = $('lg-emp').value;
     var emp = staffByCode(code);
+    var pass = $('lg-pass').value;
     var date = $('lg-date').value;
     var cin = $('lg-in').value;
     var cout = $('lg-out').value;
@@ -943,10 +966,20 @@
       err.textContent = 'Please pick an employee and fill in the date and clock-in time.';
       return;
     }
+    if (emp.has_pass === false) {
+      err.hidden = false;
+      err.textContent = 'No password is set for this employee yet — ask the owner to set one in Setup.';
+      return;
+    }
+    if (!pass) {
+      err.hidden = false;
+      err.textContent = 'Please enter your password.';
+      return;
+    }
     err.hidden = true;
     var btn = $('lg-submit');
     btn.disabled = true;
-    rpc('place_employee_timelog', { p_slug: SLUG, p_employee_code: code, p_date: date, p_clock_in: cin, p_clock_out: cout || '', p_note: note })
+    rpc('place_employee_timelog', { p_slug: SLUG, p_employee_code: code, p_password: pass, p_date: date, p_clock_in: cin, p_clock_out: cout || '', p_note: note })
       .then(function (id) {
         btn.disabled = false;
         var hours = cout ? hoursBetween(cin, cout) : null;
@@ -959,6 +992,7 @@
           { reference: 'TM-' + id, employee: emp.name, code: code, job: emp.job || '', date: date, clock_in: cin, clock_out: cout || '', hours: hours == null ? null : Number(fmtHours(hours)), note: note });
         $('lg-out').value = '';
         $('lg-note').value = '';
+        $('lg-pass').value = '';
       })
       .catch(function (e) {
         btn.disabled = false;
@@ -1281,6 +1315,8 @@
       '<label>Employee code</label><input id="s-code" type="text">' +
       '<label>Name</label><input id="s-name" type="text">' +
       '<label>Job</label><select id="s-job"></select>' +
+      '<label>Password</label><input id="s-pass" type="text" autocomplete="off">' +
+      '<p class="info" id="s-pass-hint"></p>' +
       '<label>Note</label><textarea id="s-note" rows="2"></textarea>' +
       '<div class="row"><button id="s-save">Save staff member</button>' +
       '<button id="s-cancel" class="secondary" hidden>Cancel edit</button></div>' +
@@ -1352,6 +1388,16 @@
       $('staff-form-title').textContent = 'Edit staff member — ' + editing.name;
       $('s-cancel').hidden = false;
     }
+    /* The password is never sent back to the browser, so the box is
+       always blank here: when adding, a password is required; when
+       editing, leaving it blank keeps the current one, and typing a
+       new one replaces it. */
+    var pw = $('s-pass');
+    if (pw) pw.value = '';
+    var hint = $('s-pass-hint');
+    if (hint) hint.textContent = editing
+      ? 'Leave blank to keep the current password. Type a new one to change it.'
+      : 'Required — the employee uses this password to log time.';
   }
   function renderStaffList() {
     var el = $('staff-list');
@@ -1360,7 +1406,8 @@
     if (!list.length) { el.innerHTML = '<p class="info">No staff yet.</p>'; return; }
     var h = '';
     list.forEach(function (s) {
-      h += '<div class="cart-line"><div><b>' + esc(s.name) + '</b><br><span class="info">' + esc(s.code || '') + (s.job ? ' · ' + esc(s.job) : '') + (s.note ? ' · ' + esc(s.note) : '') + '</span></div>' +
+      var passNote = s.has_pass === true ? ' · 🔒 password set' : s.has_pass === false ? ' · ⚠️ no password' : '';
+      h += '<div class="cart-line"><div><b>' + esc(s.name) + '</b><br><span class="info">' + esc(s.code || '') + (s.job ? ' · ' + esc(s.job) : '') + (s.note ? ' · ' + esc(s.note) : '') + passNote + '</span></div>' +
         '<div class="row"><button class="small secondary" data-edit="' + s.id + '">Edit</button>' +
         (staffDelConfirmId === s.id
           ? '<span><b>Delete "' + esc(s.name) + '"?</b> <button class="small danger" data-sdel-yes="' + s.id + '">Yes, delete</button> <button class="small secondary" data-sdel-no="' + s.id + '">Keep it</button></span>'
@@ -1400,11 +1447,13 @@
     var code = $('s-code').value.trim();
     var name = $('s-name').value.trim();
     var job = $('s-job').value;
+    var pass = $('s-pass').value.trim();
     var note = $('s-note').value.trim();
     if (!code) { err.hidden = false; err.textContent = 'Employee code is required.'; return; }
     if (!name) { err.hidden = false; err.textContent = 'Employee name is required.'; return; }
+    if (staffEditId == null && !pass) { err.hidden = false; err.textContent = 'Password is required — each employee needs their own password to log time.'; return; }
     err.hidden = true;
-    var staff = { code: code, name: name, job: job, note: note, is_active: true };
+    var staff = { code: code, name: name, job: job, note: note, pass: pass, is_active: true };
     if (staffEditId != null) staff.id = staffEditId;
     syncDraftFields();
     rpc('save_employee_staff', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_staff: staff })
