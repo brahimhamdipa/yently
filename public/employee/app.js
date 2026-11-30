@@ -1020,6 +1020,11 @@
   function loadRecords(quiet) {
     return rpc('list_employee_records', { p_slug: SLUG, p_epass: empPass }).then(function (d) {
       records = d || [];
+      /* A delete confirmation open for a record that is no longer in
+         the list (deleted elsewhere, or cleared) is stale — drop it so
+         the list can re-render and the stale Delete button goes away
+         instead of failing with "Time log not found" when tapped. */
+      if (delConfirmId != null && !records.some(function (r) { return r.id === delConfirmId; })) delConfirmId = null;
       if (currentView === 'records' && delConfirmId === null && !clearConfirm) renderRecordsList();
       return records;
     }).catch(function (e) { if (!quiet) throw e; });
@@ -1086,8 +1091,16 @@
         var id = Number(b.getAttribute('data-del-yes'));
         b.disabled = true;
         rpc('delete_employee_record', { p_slug: SLUG, p_epass: empPass, p_id: id })
-          .then(function () { delConfirmId = null; delErr = ''; return loadRecords(); })
-          .catch(function (e) { delConfirmId = null; delErr = 'Error: ' + e.message; renderRecordsList(); });
+          .then(function () { delConfirmId = null; clearConfirm = false; delErr = ''; return loadRecords(); })
+          .catch(function (e) {
+            delConfirmId = null;
+            /* "Time log not found" means the record is already gone
+               (cleared, or deleted a moment ago) — that is the end
+               state the tap wanted, so just refresh the list instead
+               of showing an error for a record that no longer exists. */
+            if (e && e.message === 'Time log not found') { delErr = ''; return loadRecords(); }
+            delErr = 'Error: ' + e.message; renderRecordsList();
+          });
       });
     });
     el.querySelectorAll('[data-clear]').forEach(function (b) {
@@ -1104,7 +1117,7 @@
       b.addEventListener('click', function () {
         b.disabled = true;
         rpc('clear_employee_records', { p_slug: SLUG, p_epass: empPass })
-          .then(function () { clearConfirm = false; delErr = ''; return loadRecords(); })
+          .then(function () { clearConfirm = false; delConfirmId = null; delErr = ''; return loadRecords(); })
           .catch(function (e) { clearConfirm = false; delErr = 'Error: ' + e.message; renderRecordsList(); });
       });
     });
