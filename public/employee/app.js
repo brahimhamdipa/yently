@@ -100,6 +100,7 @@
   var addonsSelected = '';
   var brandingRemoved = false; // the "Powered by YENTLY.com" banners are off for this shop — for the Add-ons section (branding_removed, fetched in openSetup)
   var ownerCreds = null; // {u, p} in memory only, never stored
+  var ownerStaff = null; // staff WITH passwords, owner-only (list_employee_staff_owner) — for Setup only; the public biz.staff never carries passwords
   /* ---------- Shop live chat (per-shop add-on) ---------- */
   /* The visitor bubble mounts once, after the shop's live data loads;
      the shared file checks the per-shop switch itself and renders
@@ -778,8 +779,22 @@
   function staffByCode(code) {
     return (biz.staff || []).filter(function (s) { return String(s.code) === String(code); })[0] || null;
   }
-  function staffById(id) {
-    return (biz.staff || []).filter(function (s) { return String(s.id) === String(id); })[0] || null;
+  /* Owner-only staff list WITH passwords, for Setup. Loads after the
+     owner signs in (loadDraft) and after every staff save/delete.
+     Never rejects — if it fails, Setup falls back to the public
+     staff list (password shown as "set / not set" instead of the
+     value), so a failed read never blocks the Setup page. */
+  function loadOwnerStaff() {
+    if (!ownerCreds) { ownerStaff = null; return Promise.resolve(null); }
+    return rpc('list_employee_staff_owner', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
+      .then(function (d) { ownerStaff = d || []; return ownerStaff; })
+      .catch(function () { ownerStaff = null; return null; });
+  }
+  /* Staff lookup for Setup: prefers the owner list (which carries the
+     password) and falls back to the public list. */
+  function setupStaffById(id) {
+    var src = ownerStaff || (biz && biz.staff) || [];
+    return src.filter(function (s) { return String(s.id) === String(id); })[0] || null;
   }
   function loadBiz() {
     return rpc('get_employee_live', { p_slug: SLUG }).then(function (d) {
@@ -1378,7 +1393,7 @@
   function fillStaffForm() {
     var sel = $('s-job');
     if (!sel) return;
-    var editing = staffEditId != null ? staffById(staffEditId) : null;
+    var editing = staffEditId != null ? setupStaffById(staffEditId) : null;
     sel.innerHTML = jobOptions(editing ? editing.job : '');
     if (editing) {
       $('s-code').value = editing.code || '';
@@ -1388,25 +1403,30 @@
       $('staff-form-title').textContent = 'Edit staff member — ' + editing.name;
       $('s-cancel').hidden = false;
     }
-    /* The password is never sent back to the browser, so the box is
-       always blank here: when adding, a password is required; when
-       editing, leaving it blank keeps the current one, and typing a
-       new one replaces it. */
+    /* The password is shown here because Setup loads the owner-only
+       staff list (list_employee_staff_owner). When editing, the box
+       holds the current password — change it to set a new one. When
+       adding, a password is required. */
     var pw = $('s-pass');
-    if (pw) pw.value = '';
+    if (pw) pw.value = editing && editing.pass !== undefined ? (editing.pass || '') : '';
     var hint = $('s-pass-hint');
     if (hint) hint.textContent = editing
-      ? 'Leave blank to keep the current password. Type a new one to change it.'
+      ? 'You can see and change the password here — the employee uses it to log time.'
       : 'Required — the employee uses this password to log time.';
   }
   function renderStaffList() {
     var el = $('staff-list');
     if (!el) return;
-    var list = (biz && biz.staff) || [];
+    var list = ownerStaff || (biz && biz.staff) || [];
     if (!list.length) { el.innerHTML = '<p class="info">No staff yet.</p>'; return; }
     var h = '';
     list.forEach(function (s) {
-      var passNote = s.has_pass === true ? ' · 🔒 password set' : s.has_pass === false ? ' · ⚠️ no password' : '';
+      /* Owner list carries the password itself (s.pass), so the owner
+         sees it here; the public list only carries has_pass, so it
+         shows "set / not set" instead. */
+      var passNote = s.pass !== undefined
+        ? (s.pass ? ' · Password: ' + esc(s.pass) : ' · ⚠️ no password')
+        : (s.has_pass === true ? ' · 🔒 password set' : s.has_pass === false ? ' · ⚠️ no password' : '');
       h += '<div class="cart-line"><div><b>' + esc(s.name) + '</b><br><span class="info">' + esc(s.code || '') + (s.job ? ' · ' + esc(s.job) : '') + (s.note ? ' · ' + esc(s.note) : '') + passNote + '</span></div>' +
         '<div class="row"><button class="small secondary" data-edit="' + s.id + '">Edit</button>' +
         (staffDelConfirmId === s.id
@@ -1437,6 +1457,7 @@
         syncDraftFields();
         rpc('delete_employee_staff', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_staff_id: id })
           .then(function () { staffDelConfirmId = null; return loadBiz(); })
+          .then(function () { return loadOwnerStaff(); })
           .then(function () { renderSetup(); })
           .catch(function (e) { staffDelConfirmId = null; renderStaffList(); var er = $('s-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
       });
@@ -1451,13 +1472,14 @@
     var note = $('s-note').value.trim();
     if (!code) { err.hidden = false; err.textContent = 'Employee code is required.'; return; }
     if (!name) { err.hidden = false; err.textContent = 'Employee name is required.'; return; }
-    if (staffEditId == null && !pass) { err.hidden = false; err.textContent = 'Password is required — each employee needs their own password to log time.'; return; }
+    if (!pass) { err.hidden = false; err.textContent = 'Password is required — each employee needs their own password to log time.'; return; }
     err.hidden = true;
     var staff = { code: code, name: name, job: job, note: note, pass: pass, is_active: true };
     if (staffEditId != null) staff.id = staffEditId;
     syncDraftFields();
     rpc('save_employee_staff', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_staff: staff })
       .then(function () { staffEditId = null; return loadBiz(); })
+      .then(function () { return loadOwnerStaff(); })
       .then(function () { renderSetup(); })
       .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
   }
@@ -1557,6 +1579,7 @@
           }).catch(function () { brandingRemoved = false; });
         });
       })
+      .then(function () { return loadOwnerStaff(); })
       .then(function () { renderSetup(); })
       .catch(function (e) {
         var el = $('view-setup');
