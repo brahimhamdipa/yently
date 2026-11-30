@@ -577,6 +577,7 @@
   var voidErr = ''; // last void error, shown inline above the sales list
   var delSaleId = null; // sale id awaiting an in-page delete confirmation (Receipts)
   var clearSalesConfirm = false; // true while the clear-all-receipts confirm is showing
+  var viewReceiptId = null; // sale id whose saved receipt is shown at the top (Receipts); null = show lastReceipt
   var delConfirmId = null; // item id awaiting an in-page delete confirmation
   var shopQuery = ''; // current Shop search text, kept across re-renders
   var itemPic = ''; // picture URL for the item being added/edited in Setup
@@ -1105,6 +1106,7 @@
         subtotal: res.subtotal, tax: res.tax, total: res.total, change: res.change,
         payment: pay, customer: $('sale-name').value.trim()
       };
+      viewReceiptId = null; // the new sale's receipt takes the top spot
       return loadStore();
     }).then(function () { show('receipts'); })
     .catch(function (e2) {
@@ -1127,6 +1129,43 @@
       '<div class="row" style="justify-content:center"><button class="small" id="receipt-print">Print receipt</button></div></div>';
     return h;
   }
+  /* A saved sale's receipt, rebuilt from the sale row the database
+     already stores — every completed sale's full receipt (items with
+     prices, subtotal, tax, total, tendered, change) lives in the
+     pos_sales sale_data column, so it survives a reload. The
+     subtotal/tax fallbacks only cover rows read before the server
+     started returning those fields; with them, the receipt is exact. */
+  function saleToReceipt(s) {
+    var items = s.items || [];
+    var sub = (s.subtotal != null) ? Number(s.subtotal)
+      : items.reduce(function (a, l) { return a + Number(l.price || 0) * Number(l.qty || 0); }, 0);
+    var tax = (s.tax != null) ? Number(s.tax)
+      : Math.round((Number(s.total) - sub) * 100) / 100;
+    return {
+      ref: s.ref, customer: s.customer_name || '',
+      items: items, subtotal: sub, tax: tax, total: Number(s.total),
+      change: Number(s.change || 0), payment: s.payment || 'cash'
+    };
+  }
+  /* The one receipt shown at the top of the Receipts tab: the saved
+     receipt of the sale tapped with "View receipt", or — when none is
+     picked — the sale just completed in this session. */
+  function topReceipt() {
+    if (viewReceiptId) {
+      var s = null;
+      sales.forEach(function (x) { if (x.id === viewReceiptId) s = x; });
+      if (s) return saleToReceipt(s);
+    }
+    return lastReceipt;
+  }
+  function renderTopReceipt() {
+    var t = $('top-receipt');
+    if (!t) return;
+    var r = topReceipt();
+    t.innerHTML = r ? receiptHtml(r) : '';
+    var pb = $('receipt-print');
+    if (pb) pb.addEventListener('click', printReceipt);
+  }
   function loadStore() {
     return rpc('get_pos_live', { p_slug: SLUG }).then(function (d) {
       store = d;
@@ -1148,15 +1187,15 @@
     if (!store) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Receipts', renderReceipts); return; }
     var h = '<h2>Receipts — ' + esc(store.name) + '</h2>';
-    /* The receipt of the sale just completed (if any) sits at the top,
-       with its Print receipt button — it used to live in the Sell tab,
-       between the scan card and the search box. The 10-second refresh
-       below only re-renders #sales-list, so this receipt stays put. */
-    if (lastReceipt) h += receiptHtml(lastReceipt);
+    /* The receipt at the top is the sale just completed (lastReceipt),
+       or — after tapping "View receipt" on an older sale — that sale's
+       saved receipt, rebuilt from the database. Only one receipt ever
+       sits here. The 10-second refresh below only re-renders
+       #sales-list, so this receipt stays put. */
+    h += '<div id="top-receipt"></div>';
     h += '<div id="sales-list"><p class="info">Loading…</p></div>';
     el.innerHTML = h;
-    var pb = $('receipt-print');
-    if (pb) pb.addEventListener('click', printReceipt);
+    renderTopReceipt();
     loadSales().catch(function (e) {
       var l = $('sales-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1182,6 +1221,7 @@
         '<p class="info">' + esc(fmtDT(s.created_at)) + ' · ' + esc(s.payment || 'cash') +
         (s.customer_name ? ' · ' + esc(s.customer_name) : '') + '</p>' +
         '<p>' + names + '</p>' +
+        '<button class="small" data-view="' + s.id + '">' + (viewReceiptId === s.id ? 'Hide receipt' : 'View receipt') + '</button> ' +
         (s.status !== 'voided'
           ? (voidConfirmId === s.id
             ? '<p><b>Void this sale? The stock goes back.</b></p><div class="row"><button class="small danger" data-void-yes="' + s.id + '">Yes, void it</button><button class="small secondary" data-void-no="' + s.id + '">Keep it</button></div>'
@@ -1213,6 +1253,15 @@
           .catch(function (e) { voidConfirmId = null; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
+    el.querySelectorAll('[data-view]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = Number(b.getAttribute('data-view'));
+        viewReceiptId = (viewReceiptId === id) ? null : id;
+        renderTopReceipt();
+        renderReceiptsList();
+        if (viewReceiptId) window.scrollTo(0, 0);
+      });
+    });
     el.querySelectorAll('[data-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         delSaleId = Number(b.getAttribute('data-del'));
@@ -1228,7 +1277,7 @@
         var id = Number(b.getAttribute('data-del-yes'));
         b.disabled = true;
         rpc('delete_pos_sale', { p_slug: SLUG, p_epass: empPass, p_sale_id: id })
-          .then(function () { delSaleId = null; voidErr = ''; return loadSales(); })
+          .then(function () { if (viewReceiptId === id) { viewReceiptId = null; renderTopReceipt(); } delSaleId = null; voidErr = ''; return loadSales(); })
           .catch(function (e) { delSaleId = null; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
@@ -1245,7 +1294,7 @@
       b.addEventListener('click', function () {
         b.disabled = true;
         rpc('clear_pos_sales', { p_slug: SLUG, p_epass: empPass })
-          .then(function () { clearSalesConfirm = false; voidErr = ''; return loadSales(); })
+          .then(function () { clearSalesConfirm = false; voidErr = ''; viewReceiptId = null; renderTopReceipt(); return loadSales(); })
           .catch(function (e) { clearSalesConfirm = false; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
@@ -1280,8 +1329,8 @@
     });
   }
   function printReceipt() {
-    if (!lastReceipt) return;
-    var r = lastReceipt;
+    var r = topReceipt();
+    if (!r) return;
     var dash = '<div style="border-top:1px dashed #999;margin:6px 0;"></div>';
     var h = '<div class="receipt" style="width:80mm;max-width:80mm;margin:0;padding:0 2mm;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:12px;color:#000;">' +
       '<h3 style="text-align:center;margin:0 0 2px;font-size:15px;">' + esc(store.name) + '</h3>' +
