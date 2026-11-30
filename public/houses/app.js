@@ -1235,6 +1235,12 @@
   function loadBookings(quiet) {
     return rpc('list_houses_bookings', { p_slug: SLUG, p_epass: empPass }).then(function (d) {
       bookings = d || [];
+      /* A delete/cancel confirmation open for an inquiry that is no
+         longer in the list (deleted elsewhere, or cleared) is stale —
+         drop it so the list can re-render and the stale button goes
+         away instead of failing with "not found" when tapped. */
+      if (delInqConfirmId != null && !bookings.some(function (b) { return b.id === delInqConfirmId; })) delInqConfirmId = null;
+      if (cancelConfirmId != null && !bookings.some(function (b) { return b.id === cancelConfirmId; })) cancelConfirmId = null;
       if (currentView === 'inquiries' && cancelConfirmId === null && delInqConfirmId === null && !clearInqConfirm) renderBookingsList();
       return bookings;
     }).catch(function (e) { if (!quiet) throw e; });
@@ -1318,7 +1324,15 @@
         btn.disabled = true;
         rpc('update_houses_booking', { p_slug: SLUG, p_epass: empPass, p_kind: kind, p_id: id, p_status: 'cancelled' })
           .then(function () { cancelConfirmId = null; bookingsErr = ''; return loadBookings(); })
-          .catch(function (e) { cancelConfirmId = null; bookingsErr = 'Error: ' + e.message; renderBookingsList(); });
+          .catch(function (e) {
+            cancelConfirmId = null;
+            /* "Booking not found" means the inquiry is already gone
+               (cleared, or deleted a moment ago) — just refresh the
+               list instead of showing an error for one that no longer
+               exists. */
+            if (e && e.message === 'Booking not found') { bookingsErr = ''; return loadBookings(); }
+            bookingsErr = 'Error: ' + e.message; renderBookingsList();
+          });
       });
     });
     el.querySelectorAll('[data-del-inq]').forEach(function (btn) {
@@ -1337,8 +1351,16 @@
         var kind = btn.getAttribute('data-kind');
         btn.disabled = true;
         rpc('delete_houses_inquiry', { p_slug: SLUG, p_epass: empPass, p_kind: kind, p_id: id })
-          .then(function () { delInqConfirmId = null; bookingsErr = ''; return loadBookings(); })
-          .catch(function (e) { delInqConfirmId = null; bookingsErr = 'Error: ' + e.message; renderBookingsList(); });
+          .then(function () { delInqConfirmId = null; cancelConfirmId = null; clearInqConfirm = false; bookingsErr = ''; return loadBookings(); })
+          .catch(function (e) {
+            delInqConfirmId = null;
+            /* "Inquiry not found" means the inquiry is already gone
+               (cleared, or deleted a moment ago) — that is the end
+               state the tap wanted, so just refresh the list instead
+               of showing an error for an inquiry that no longer exists. */
+            if (e && e.message === 'Inquiry not found') { bookingsErr = ''; return loadBookings(); }
+            bookingsErr = 'Error: ' + e.message; renderBookingsList();
+          });
       });
     });
     el.querySelectorAll('[data-clear-inq]').forEach(function (btn) {
@@ -1355,7 +1377,7 @@
       btn.addEventListener('click', function () {
         btn.disabled = true;
         rpc('clear_houses_inquiries', { p_slug: SLUG, p_epass: empPass })
-          .then(function () { clearInqConfirm = false; bookingsErr = ''; return loadBookings(); })
+          .then(function () { clearInqConfirm = false; delInqConfirmId = null; cancelConfirmId = null; bookingsErr = ''; return loadBookings(); })
           .catch(function (e) { clearInqConfirm = false; bookingsErr = 'Error: ' + e.message; renderBookingsList(); });
       });
     });
