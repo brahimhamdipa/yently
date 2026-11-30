@@ -569,7 +569,7 @@
   var receiptsTimer = null;
   var itemEditId = null; // item being edited in Setup, null = adding
   var scanner = null; // running Html5Qrcode scanner, if any
-  var scanTarget = null; // 'sell' (add to cart) or 'setup' (fill the barcode field)
+  var scanTarget = null; // 'shop' or 'sell' (add to cart) or 'setup' (fill the barcode field)
   var lastScanCode = '';
   var lastScanAt = 0;
   var scanOverlay = null; // fixed overlay holding the camera view
@@ -579,8 +579,6 @@
   var clearSalesConfirm = false; // true while the clear-all-receipts confirm is showing
   var delConfirmId = null; // item id awaiting an in-page delete confirmation
   var shopQuery = ''; // current Shop search text, kept across re-renders
-  var sellQuery = ''; // current Sell search/scan text, kept across re-renders
-  var refocusSellSearch = false; // put the cursor back in the Sell search box after a scan/Enter add
   var itemPic = ''; // picture URL for the item being added/edited in Setup
 
   function $(id) { return document.getElementById(id); }
@@ -826,10 +824,6 @@
     return (it.name || '').toLowerCase().indexOf(q) !== -1 ||
       (it.category || '').toLowerCase().indexOf(q) !== -1;
   }
-  function matchesSellQuery(it, q) {
-    if (!q) return true;
-    return matchesShopQuery(it, q) || String(it.barcode || '').toLowerCase().indexOf(String(q).toLowerCase()) !== -1;
-  }
   function itemById(id) {
     return (store.items || []).filter(function (p) { return String(p.id) === String(id); })[0] || null;
   }
@@ -898,12 +892,34 @@
     if (!store) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     var h = '<h2>' + esc(store.name) + '</h2>';
     if (store.address || store.phone) h += '<p class="info">' + [esc(store.address), esc(store.phone)].filter(Boolean).join('<br>') + '</p>';
+    /* Staff ordering, same as the Restaurant menu: the price list is
+       public, but adding items to a sale needs the employee password.
+       The Order button asks for it; once unlocked, the scan button
+       sits above the search box and every product gets an
+       Add to cart button. A store with no employee password set is
+       already unlocked (empUnlocked starts true for it). */
+    if (passLocked && !empUnlocked) {
+      h += '<div class="card"><p class="info">This is the public price list — take a look around. To order, enter the employee password.</p>' +
+        '<div class="row"><button id="shop-order">Order</button></div></div>';
+    } else {
+      h += '<div class="card"><div class="row"><button id="shop-scan">📷 Scan barcode</button>' +
+        '<span class="info">Point the phone camera at a product barcode to add it to the sale.</span></div>' +
+        '<p class="info" id="shop-scan-note" hidden></p></div>';
+    }
     /* The search box lives outside the results container, so typing
        never loses the cursor — only the list below is re-rendered. */
     h += '<input id="shop-search" type="text" placeholder="Search items…" value="' + esc(shopQuery) + '" autocomplete="off">';
     h += '<div id="shop-results"></div>';
-    h += '<div class="card"><p class="info">Staff: open the <b>Sell</b> tab to ring up a sale. Tax ' + Math.round(taxRate() * 100) + '% is added at the till.</p></div>';
+    h += '<div class="card"><p class="info">' + (empUnlocked
+      ? 'Items added here go to the Current sale — finish the sale in the <b>Sell</b> tab. Tax ' + Math.round(taxRate() * 100) + '% is added at the till.'
+      : 'Staff: tap <b>Order</b> above to unlock ordering, then add items to the sale here — finish it in the <b>Sell</b> tab. Tax ' + Math.round(taxRate() * 100) + '% is added at the till.') + '</p></div>';
     el.innerHTML = h;
+    var orderBtn = $('shop-order');
+    if (orderBtn) orderBtn.addEventListener('click', function () {
+      empGate(el, 'Order', renderShop, 'Enter the employee password for this store to order.');
+    });
+    var scanBtn = $('shop-scan');
+    if (scanBtn) scanBtn.addEventListener('click', function () { openScanner('shop'); });
     $('shop-search').addEventListener('input', function () { shopQuery = this.value; renderShopResults(); });
     renderShopResults();
   }
@@ -925,20 +941,30 @@
     cats.forEach(function (c) {
       h += '<h3>' + esc(c || 'Items') + '</h3><div class="item-grid">';
       items.filter(function (it) { return (it.category || '') === c; }).forEach(function (it) {
+        var inCart = cart[it.id] || 0;
         h += '<div class="item-card"><div class="item-top"><div class="item-text"><h3>' + esc(it.name) + '</h3>' +
           '<span class="price">' + money(it.price) + '</span>' +
           (Number(it.stock) > 0
             ? '<span class="stock">' + Number(it.stock) + ' in stock</span>'
             : '<span class="out">Out of stock</span>') +
-          '</div>' + itemPicHtml(it) + '</div></div>';
+          '</div>' + itemPicHtml(it) + '</div>' +
+          (empUnlocked
+            ? (Number(it.stock) > 0
+              ? '<button class="small" data-shop-add="' + it.id + '"' + (inCart >= Number(it.stock) ? ' disabled' : '') + '>Add to cart' + (inCart ? ' (' + inCart + ')' : '') + '</button>'
+              : '<button class="small" disabled>Out of stock</button>')
+            : '') +
+          '</div>';
       });
       h += '</div>';
     });
     el.innerHTML = h;
+    el.querySelectorAll('[data-shop-add]').forEach(function (b) {
+      b.addEventListener('click', function () { addToCart(Number(b.getAttribute('data-shop-add'))); });
+    });
   }
 
   /* ---------- Sell (cashier) ---------- */
-  function empGate(el, heading, after) {
+  function empGate(el, heading, after, note) {
     /* The gate can be rendered into two hidden views at once (Sell and
        Receipts both live in the page), so the ids below can exist twice
        in the document. Look the button, input and error up INSIDE this
@@ -950,7 +976,7 @@
        check itself (check_pos_employee_pass) is sound — this was
        purely the page wiring the wrong button. */
     el.innerHTML = '<h2>' + heading + '</h2><div class="card">' +
-      '<p class="info">Enter the employee password for this store to open the register.</p>' +
+      '<p class="info">' + esc(note || 'Enter the employee password for this store to open the register.') + '</p>' +
       '<label>Employee password</label><input id="emp-pass" type="password" autocomplete="current-password">' +
       '<div class="row"><button id="emp-go">Unlock</button></div>' +
       '<p class="error" id="emp-err" hidden></p></div>';
@@ -977,18 +1003,12 @@
     var el = $('view-sell');
     if (!store) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Sell', renderSell); return; }
+    /* The register is just the Current sale now: items are added from
+       the Shop tab (Order + Add to cart, or the scan button there),
+       so the scan card, the search box and the item list are gone
+       from this tab. The receipt of a finished sale lives in the
+       Receipts tab now, not here. */
     var h = '<h2>Sell — ' + esc(store.name) + '</h2>';
-    h += '<div class="card"><div class="row"><button id="sell-scan">📷 Scan barcode</button>' +
-      '<span class="info">Point the phone camera at a product barcode to add it to the sale.</span></div>' +
-      '<p class="info" id="scan-note" hidden></p></div>';
-    if (lastReceipt) h += receiptHtml(lastReceipt);
-    /* Search or scan: the box filters the list while typing, and a
-       hardware barcode scanner (keyboard wedge: fast typing + Enter)
-       works here too — Enter adds the scanned item. The box lives
-       outside the results container so typing never loses the cursor. */
-    h += '<input id="sell-search" type="text" placeholder="Search or scan barcode…" value="' + esc(sellQuery) + '" autocomplete="off" inputmode="search">';
-    h += '<p class="error" id="sell-search-err" hidden></p>';
-    h += '<div id="sell-results"></div>';
     h += '<div class="card"><h3>Current sale</h3><div id="cart-lines"></div>' +
       '<div id="cart-totals"></div>' +
       '<label>Customer name (optional)</label><input id="sale-name" type="text" placeholder="Name for the receipt">' +
@@ -1000,104 +1020,11 @@
       '<button id="sale-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="sale-err" hidden></p></div>';
     el.innerHTML = h;
-    var pb = $('receipt-print');
-    if (pb) pb.addEventListener('click', printReceipt);
-    var scanBtn = $('sell-scan');
-    if (scanBtn) scanBtn.addEventListener('click', function () { openScanner('sell'); });
-    var sInput = $('sell-search');
-    sInput.addEventListener('input', function () { sellQuery = this.value; hideSellSearchErr(); renderSellResults(); });
-    sInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); sellSearchEnter(); } });
     $('sale-clear').addEventListener('click', function () { cart = {}; lastReceipt = null; updateBadges(); renderSell(); });
     $('sale-complete').addEventListener('click', completeSale);
-    renderSellResults();
     renderCartLines();
-    if (refocusSellSearch) {
-      refocusSellSearch = false;
-      if (sInput.focus) sInput.focus();
-    }
   }
-  function renderSellResults() {
-    var el = $('sell-results');
-    if (!el) return;
-    var items = (store.items || []).filter(function (it) { return matchesSellQuery(it, sellQuery); });
-    if (!items.length) {
-      el.innerHTML = (store.items || []).length
-        ? '<div class="card"><p class="info">No items match your search.</p></div>'
-        : '<div class="card"><p class="info">No items to sell yet — add items in Setup first.</p></div>';
-      return;
-    }
-    var cats = [];
-    items.forEach(function (it) {
-      if (cats.indexOf(it.category || '') === -1) cats.push(it.category || '');
-    });
-    var h = '';
-    cats.forEach(function (c) {
-      h += '<h3>' + esc(c || 'Items') + '</h3><div class="item-grid">';
-      items.filter(function (it) { return (it.category || '') === c; }).forEach(function (it) {
-        var inCart = cart[it.id] || 0;
-        h += '<div class="item-card"><div class="item-top"><div class="item-text"><h3>' + esc(it.name) + '</h3>' +
-          '<span class="price">' + money(it.price) + '</span>' +
-          (Number(it.stock) > 0
-            ? '<span class="stock">' + Number(it.stock) + ' in stock</span>'
-            : '<span class="out">Out of stock</span>') +
-          '</div>' + itemPicHtml(it) + '</div>' +
-          (Number(it.stock) > 0
-            ? '<button class="small" data-add="' + it.id + '">Add' + (inCart ? ' (' + inCart + ')' : '') + '</button>'
-            : '<button class="small" disabled>Out of stock</button>') +
-          '</div>';
-      });
-      h += '</div>';
-    });
-    el.innerHTML = h;
-    el.querySelectorAll('[data-add]').forEach(function (b) {
-      b.addEventListener('click', function () { addToCart(Number(b.getAttribute('data-add'))); });
-    });
-  }
-  function showSellSearchErr(msg) {
-    var e = $('sell-search-err');
-    if (e) { e.hidden = false; e.textContent = msg; }
-  }
-  function hideSellSearchErr() {
-    var e = $('sell-search-err');
-    if (e) e.hidden = true;
-  }
-  function clearSellSearch() {
-    sellQuery = '';
-    var s = $('sell-search');
-    if (s) s.value = '';
-    hideSellSearchErr();
-    renderSellResults();
-  }
-  /* Enter in the Sell search box. A hardware barcode scanner types the
-     code and presses Enter, so this is the scanner path too — not only
-     the phone camera. An exact barcode match adds that item; otherwise
-     a single matching item is added; anything else stays on screen. */
-  function sellSearchEnter() {
-    var q = String(sellQuery || '').trim();
-    if (!q) return;
-    var items = store.items || [];
-    var byBarcode = items.filter(function (it) { return String(it.barcode || '') !== '' && String(it.barcode) === q; })[0];
-    if (byBarcode) {
-      if (Number(byBarcode.stock) <= 0) { showSellSearchErr(byBarcode.name + ' is out of stock.'); return; }
-      clearSellSearch();
-      addToCart(byBarcode.id, true);
-      return;
-    }
-    var matched = items.filter(function (it) { return matchesSellQuery(it, q); });
-    if (matched.length === 1) {
-      if (Number(matched[0].stock) <= 0) { showSellSearchErr(matched[0].name + ' is out of stock.'); return; }
-      clearSellSearch();
-      addToCart(matched[0].id, true);
-      return;
-    }
-    if (matched.length === 0) {
-      showSellSearchErr(/^\d+$/.test(q) ? 'No item with that barcode.' : 'No items match your search.');
-      return;
-    }
-    /* Several matches: the filtered list below already shows them — the
-       cashier picks one. */
-  }
-  function addToCart(id, fromSearch) {
+  function addToCart(id) {
     var it = itemById(id);
     if (!it || Number(it.stock) <= 0) return;
     var cur = cart[id] || 0;
@@ -1108,7 +1035,9 @@
     }
     cart[id] = cur + 1;
     updateBadges();
-    if (fromSearch) refocusSellSearch = true;
+    /* The item was added from the Shop tab (or the cart's own + button):
+       re-render the tab the cashier is looking at. */
+    if (currentView === 'shop') { renderShopResults(); return; }
     renderSell();
   }
   function renderCartLines() {
@@ -1117,7 +1046,7 @@
     if (!lines || !totals) return;
     var ids = Object.keys(cart);
     if (!ids.length) {
-      lines.innerHTML = '<p class="info">Nothing in this sale yet — tap Add on an item.</p>';
+      lines.innerHTML = '<p class="info">Nothing in this sale yet — add items from the <b>Shop</b> tab.</p>';
       totals.innerHTML = '';
       return;
     }
@@ -1177,7 +1106,7 @@
         payment: pay, customer: $('sale-name').value.trim()
       };
       return loadStore();
-    }).then(function () { renderSell(); })
+    }).then(function () { show('receipts'); })
     .catch(function (e2) {
       err.hidden = false;
       err.textContent = 'Error: ' + e2.message;
@@ -1218,7 +1147,16 @@
     var el = $('view-receipts');
     if (!store) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Receipts', renderReceipts); return; }
-    el.innerHTML = '<h2>Receipts — ' + esc(store.name) + '</h2><div id="sales-list"><p class="info">Loading…</p></div>';
+    var h = '<h2>Receipts — ' + esc(store.name) + '</h2>';
+    /* The receipt of the sale just completed (if any) sits at the top,
+       with its Print receipt button — it used to live in the Sell tab,
+       between the scan card and the search box. The 10-second refresh
+       below only re-renders #sales-list, so this receipt stays put. */
+    if (lastReceipt) h += receiptHtml(lastReceipt);
+    h += '<div id="sales-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = h;
+    var pb = $('receipt-print');
+    if (pb) pb.addEventListener('click', printReceipt);
     loadSales().catch(function (e) {
       var l = $('sales-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1373,10 +1311,8 @@
     scanTarget = target;
     if (typeof window.Html5Qrcode === 'undefined') {
       var msg = 'Scanner could not load — check your connection and try again.';
-      var note0 = $('scan-note');
-      if (note0) { note0.hidden = false; note0.textContent = msg; return; }
-      var ierr = $('i-err');
-      if (ierr) { ierr.hidden = false; ierr.textContent = msg; return; }
+      var note0 = target === 'shop' ? $('shop-scan-note') : target === 'setup' ? $('i-err') : null;
+      if (note0) { note0.hidden = false; note0.textContent = msg; }
       return;
     }
     if (!scanOverlay) {
@@ -1439,7 +1375,8 @@
     cart[it.id] = cur + 1;
     updateBadges();
     if (st) st.textContent = '✓ Added ' + it.name + ' — scan the next item.';
-    renderSell();
+    if (scanTarget === 'shop') renderShopResults();
+    else renderSell();
   }
 
   /* ---------- Setup (owner) ---------- */
@@ -1493,7 +1430,7 @@
       if (!$('reports-print-style')) {
         var st = document.createElement('style');
         st.id = 'reports-print-style';
-        st.textContent = '@media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area button { display: none !important; } #print-area { position: absolute; left: 0; top: 0; width: 100%; } body.print-receipt #print-area { width: 80mm; } }';
+        st.textContent = '@media print { body > *:not(#app) { display: none !important; } #app > *:not(#print-area) { display: none !important; } #print-area { display: block; position: absolute; left: 0; top: 0; width: 100%; } #print-area button { display: none !important; } body.print-receipt #print-area { width: 80mm; } }';
         document.head.appendChild(st);
       }
     }

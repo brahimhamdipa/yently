@@ -67,10 +67,16 @@ label { font-weight: 600; font-size: 14px; }
 #pos-scanner video { width: 100% !important; border-radius: 12px; }
 #print-area { display: none; }
 @media print {
-  body * { visibility: hidden; }
-  #print-area, #print-area * { visibility: visible; }
-  #print-area button { display: none !important; }
+  /* Print ONLY the receipt/report. display:none (not visibility:hidden):
+     visibility hides the page but keeps its height, so the receipt
+     printed on page 1 and the rest of the page's height made blank
+     pages 2–3 with the footer on them. display:none takes the rest
+     of the page out of the layout entirely, so the printout is
+     exactly the receipt — one page. */
+  body > *:not(#app) { display: none !important; }
+  #app > *:not(#print-area) { display: none !important; }
   #print-area { display: block; position: absolute; top: 0; left: 0; width: 100%; }
+  #print-area button { display: none !important; }
   body.print-receipt #print-area { width: 80mm; }
 }
 /* Icon picture: one small square image next to the business name. */
