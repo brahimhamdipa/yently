@@ -380,7 +380,6 @@ export default function App() {
           </div>
         </div>
         </div>
-        <div className="announce-bar">Business systems, flight tickets, and shopping — all in one place.</div>
       </header>
       <main className="main">
         {CARS_TABS.includes(tab) && (
