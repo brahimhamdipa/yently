@@ -1517,13 +1517,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Vehicles</h3>' +
-      '<p class="info">Vehicles go live right away — no approval needed.</p>' +
+      '<p class="info">Vehicles are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="vehicles-list"></div>' +
       '<h3 id="vehicle-form-title">Add a vehicle</h3>' +
       '<label>Make</label><input id="v-make" type="text" placeholder="e.g. Toyota">' +
@@ -1547,7 +1543,13 @@
       '<p class="error" id="v-pics-status" hidden></p>' +
       '<div class="row"><button id="v-save">Save vehicle</button>' +
       '<button id="v-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="v-err" hidden></p></div>';
+      '<p class="error" id="v-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — dealership details and vehicles together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p></div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1566,7 +1568,7 @@
   function renderVehiclesList() {
     var el = $('vehicles-list');
     if (!el) return;
-    var vehicles = dealer.vehicles || [];
+    var vehicles = (draft && draft.vehicles) || [];
     if (!vehicles.length) { el.innerHTML = '<p class="info">No vehicles yet.</p>'; return; }
     var h = '';
     vehicles.forEach(function (v) {
@@ -1579,7 +1581,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var v = vehicleById(Number(b.getAttribute('data-edit')));
+        var v = ((draft && draft.vehicles) || []).filter(function (x) { return Number(x.id) === Number(b.getAttribute('data-edit')); })[0] || null;
         if (!v) return;
         vehicleEditId = v.id;
         $('v-make').value = v.make || '';
@@ -1615,13 +1617,11 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var v = vehicleById(Number(b.getAttribute('data-del-yes')));
-        if (!v) return;
-        b.disabled = true;
-        rpc('delete_dealer_vehicle', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_vehicle_id: v.id })
-          .then(function () { delConfirmId = null; return loadDealer(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderVehiclesList(); var er = $('v-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        var vid = Number(b.getAttribute('data-del-yes'));
+        draft = collectDraft();
+        draft.vehicles = (draft.vehicles || []).filter(function (x) { return Number(x.id) !== vid; });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1632,7 +1632,8 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      vehicles: (draft.vehicles || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1783,16 +1784,26 @@
     if (!v.make || !v.model) { err.hidden = false; err.textContent = 'Make and model are required.'; return; }
     if (!(v.price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
-    if (vehicleEditId) v.id = vehicleEditId;
-    rpc('save_dealer_vehicle', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_vehicle: v })
-      .then(function () { vehicleEditId = null; return loadDealer(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    draft = collectDraft();
+    draft.vehicles = draft.vehicles || [];
+    if (vehicleEditId) {
+      v.id = vehicleEditId;
+      draft.vehicles = draft.vehicles.map(function (x) { return Number(x.id) === Number(vehicleEditId) ? v : x; });
+    } else {
+      v.id = -Date.now();
+      draft.vehicles.push(v);
+    }
+    vehicleEditId = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_dealer_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        /* Vehicles live in the draft too (submit-for-approval rework):
+           a draft with no vehicle list starts from the live list, so
+           the owner edits from what visitors see now. */
+        if (!Array.isArray(draft.vehicles)) draft.vehicles = JSON.parse(JSON.stringify((dealer && dealer.vehicles) || []));
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'dealer', p_owner_key: SLUG }).then(function (on) {
