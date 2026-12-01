@@ -1470,13 +1470,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Cars</h3>' +
-      '<p class="info">Cars go live right away — no approval needed.</p>' +
+      '<p class="info">Cars are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="cars-list"></div>' +
       '<h3 id="car-form-title">Add a car</h3>' +
       '<label>Plate</label><input id="c-plate" type="text" placeholder="e.g. DEMO-001">' +
@@ -1496,7 +1492,7 @@
       '<button id="c-cancel" class="secondary" hidden>Cancel edit</button></div>' +
       '<p class="error" id="c-err" hidden></p></div>' +
       '<div class="card"><h3>Drivers</h3>' +
-      '<p class="info">Drivers go live right away — no approval needed. Customers pick a driver, or drive themselves.</p>' +
+      '<p class="info">Drivers are part of your draft too — customers pick a driver, or drive themselves. Save or upload the whole page at the bottom to make them live.</p>' +
       '<div id="drivers-list"></div>' +
       '<h3 id="driver-form-title">Add a driver</h3>' +
       '<label>Name</label><input id="dr-name" type="text" placeholder="Full name">' +
@@ -1505,7 +1501,14 @@
       '<label>Licence number</label><input id="dr-licence" type="text" placeholder="e.g. DL-123456">' +
       '<div class="row"><button id="dr-save">Save driver</button>' +
       '<button id="dr-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="dr-err" hidden></p></div>';
+      '<p class="error" id="dr-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — company details, cars and drivers together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1527,7 +1530,7 @@
   function renderCarsList() {
     var el = $('cars-list');
     if (!el) return;
-    var cars = (rental && rental.cars) || [];
+    var cars = (draft && draft.cars) || [];
     if (!cars.length) { el.innerHTML = '<p class="info">No cars yet.</p>'; return; }
     var h = '';
     cars.forEach(function (c) {
@@ -1540,7 +1543,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var c = carById(Number(b.getAttribute('data-edit')));
+        var c = ((draft && draft.cars) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-edit')); })[0] || null;
         if (!c) return;
         carEditId = c.id;
         $('c-plate').value = c.plate || '';
@@ -1570,20 +1573,19 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var c = carById(Number(b.getAttribute('data-del-yes')));
+        var c = ((draft && draft.cars) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-del-yes')); })[0] || null;
         if (!c) return;
-        b.disabled = true;
-        rpc('delete_rentals_car', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_car_id: c.id })
-          .then(function () { delConfirmId = null; return loadRental(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderCarsList(); var er = $('c-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the car leaves the draft; approval removes it live. */
+        draft.cars = (draft.cars || []).filter(function (x) { return String(x.id) !== String(c.id); });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
   function renderDriversList() {
     var el = $('drivers-list');
     if (!el) return;
-    var drivers = (rental && rental.drivers) || [];
+    var drivers = (draft && draft.drivers) || [];
     if (!drivers.length) { el.innerHTML = '<p class="info">No drivers yet.</p>'; return; }
     var h = '';
     drivers.forEach(function (d) {
@@ -1596,7 +1598,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-dr-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var d = driverById(Number(b.getAttribute('data-dr-edit')));
+        var d = ((draft && draft.drivers) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-dr-edit')); })[0] || null;
         if (!d) return;
         driverEditId = d.id;
         $('dr-name').value = d.name || '';
@@ -1619,13 +1621,12 @@
     });
     el.querySelectorAll('[data-dr-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var d = driverById(Number(b.getAttribute('data-dr-del-yes')));
+        var d = ((draft && draft.drivers) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-dr-del-yes')); })[0] || null;
         if (!d) return;
-        b.disabled = true;
-        rpc('delete_rentals_driver', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_driver_id: d.id })
-          .then(function () { delDriverConfirmId = null; return loadRental(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delDriverConfirmId = null; renderDriversList(); var er = $('dr-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the driver leaves the draft; approval removes it live. */
+        draft.drivers = (draft.drivers || []).filter(function (x) { return String(x.id) !== String(d.id); });
+        delDriverConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1636,7 +1637,9 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      cars: (draft.cars || []).slice(),
+      drivers: (draft.drivers || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1780,11 +1783,17 @@
     if (!v.make) { err.hidden = false; err.textContent = 'Make is required.'; return; }
     if (!(v.price_per_day >= 0)) { err.hidden = false; err.textContent = 'Price per day must be 0 or more.'; return; }
     err.hidden = true;
-    if (carEditId) v.id = carEditId;
-    rpc('save_rentals_car', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_car: v })
-      .then(function () { carEditId = null; return loadRental(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the car joins the draft; approval makes it live. */
+    if (!draft.cars) draft.cars = [];
+    if (carEditId) {
+      v.id = carEditId;
+      draft.cars = draft.cars.map(function (x) { return String(x.id) === String(carEditId) ? v : x; });
+    } else {
+      v.id = -Date.now();
+      draft.cars = draft.cars.concat([v]);
+    }
+    carEditId = null;
+    renderSetup();
   }
   function collectDriver() {
     return {
@@ -1799,16 +1808,24 @@
     var v = collectDriver();
     if (!v.name) { err.hidden = false; err.textContent = 'Driver name is required.'; return; }
     err.hidden = true;
-    if (driverEditId) v.id = driverEditId;
-    rpc('save_rentals_driver', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_driver: v })
-      .then(function () { driverEditId = null; return loadRental(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the driver joins the draft; approval makes it live. */
+    if (!draft.drivers) draft.drivers = [];
+    if (driverEditId) {
+      v.id = driverEditId;
+      draft.drivers = draft.drivers.map(function (x) { return String(x.id) === String(driverEditId) ? v : x; });
+    } else {
+      v.id = -Date.now();
+      draft.drivers = draft.drivers.concat([v]);
+    }
+    driverEditId = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_rentals_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        if (!draft.cars) draft.cars = (rental && rental.cars ? rental.cars : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
+        if (!draft.drivers) draft.drivers = (rental && rental.drivers ? rental.drivers : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'rentals', p_owner_key: SLUG }).then(function (on) {
