@@ -923,7 +923,7 @@
       '<select id="bk-time">' + timeOptions() + '</select>' +
       '<span class="field-label">Reason for visit (optional) ' + helpHtml('Optional — a short reason for your visit, so the doctor is ready.') + '</span>' +
       '<textarea id="bk-note" rows="3"></textarea>' +
-      '<div class="row"><button id="bk-go">Confirm booking</button></div>' +
+      '<div class="row"><button id="bk-go">Confirm booking</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="bk-err" hidden></p>' +
       '<div id="bk-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -960,6 +960,14 @@
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
       });
+    });
+    $('bk-clear').addEventListener('click', function () {
+      var doc = $('bk-doctor'); if (doc) doc.selectedIndex = 0;
+      $('bk-name').value = ''; $('bk-phone').value = ''; $('bk-email').value = '';
+      $('bk-date').value = todayLocal();
+      var tm = $('bk-time'); if (tm) tm.selectedIndex = 0;
+      $('bk-note').value = '';
+      $('bk-err').hidden = true; $('bk-out').innerHTML = '';
     });
   }
 
