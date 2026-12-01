@@ -77,6 +77,11 @@
      approval. Checked once when Setup opens and cached for the
      session; any failure leaves it off, so the old wording stays. */
   var directUploadOn = false;
+  /* Direct Upload trial: the free first month's end date, when one
+     is running (direct_upload_trial_until) — fetched in openSetup
+     alongside the switch; null when there is no trial, so the
+     details panel shows no trial line. */
+  var directUploadTrialUntil = null;
     var reportsOn = false;
   /* Add-ons section (see renderAddonsSection): TV Gallery and
      Live Chat switches + Clean Link state, fetched in openSetup
@@ -253,6 +258,7 @@
         '<p class="info">Your uploads go live the moment you send them — no waiting for approval.</p>';
       if (directUploadOn) {
         html += '<p class="info"><b>Direct Upload is on for this page</b> — your uploads go live right away.</p>';
+        if (directUploadTrialUntil) html += '<p class="info">Free until ' + new Date(directUploadTrialUntil).toLocaleDateString() + '.</p>';
       } else {
         html += '<p class="info">' + add('direct:website', 'Direct Upload') + ' — $5/month, first month free, free for the rest of this month.</p>';
       }
@@ -1530,6 +1536,13 @@
       return rpc('direct_upload_enabled', { p_owner_type: 'diner', p_owner_key: SLUG }).then(function (on) {
         directUploadOn = (on === true);
       }).catch(function () { directUploadOn = false; }).then(function () {
+        /* Direct Upload trial: the free first month's end date, when
+           one is running — null otherwise; any failure leaves it
+           null, so the details panel shows no trial line. */
+        return rpc('direct_upload_trial_until', { p_owner_type: 'diner', p_owner_key: SLUG }).then(function (until) {
+          directUploadTrialUntil = until || null;
+        }).catch(function () { directUploadTrialUntil = null; });
+      }).then(function () {
         /* Reports switch: see the note by reportsOn. */
         return rpc('reports_enabled', { p_owner_type: 'diner', p_owner_key: SLUG }).then(function (on) {
           reportsOn = (on === true);
