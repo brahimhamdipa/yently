@@ -572,6 +572,8 @@
   var delBookingId = null; // booking id awaiting an in-page delete confirmation
   var clearBookingsConfirm = false; // true while the clear-all bookings confirmation is showing
   var delConfirmId = null; // doctor id awaiting an in-page delete confirmation
+  var specialtyEditName = null; // specialty being renamed in Setup, null = adding
+  var delSpecConfirm = null; // specialty name awaiting an in-page delete confirmation
   var pendingBookDoctorId = null; // doctor to preselect in Book
 
   function $(id) { return document.getElementById(id); }
@@ -797,6 +799,12 @@
   }
   function doctorById(id) {
     return (clinic.doctors || []).filter(function (d) { return String(d.id) === String(id); })[0] || null;
+  }
+  /* The clinic's own specialties (from get_doctor_live), or the 5
+     built-in ones while the clinic has not saved its own list yet. */
+  function shopSpecialties() {
+    var list = (clinic && clinic.specialties) || [];
+    return list.length ? list.slice() : SPECIALTIES.slice();
   }
   function loadClinic() {
     return rpc('get_doctor_live', { p_slug: SLUG }).then(function (d) {
@@ -1264,7 +1272,11 @@
       return;
     }
     var specOpts = function (sel) {
-      return SPECIALTIES.map(function (s) {
+      var list = shopSpecialties();
+      /* A doctor whose specialty was deleted from the list keeps it:
+         include it so editing that doctor does not silently change it. */
+      if (sel && list.indexOf(sel) === -1) list = [sel].concat(list);
+      return list.map(function (s) {
         return '<option value="' + esc(s) + '"' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>';
       }).join('');
     };
@@ -1314,17 +1326,28 @@
       '<label>Description</label><textarea id="dc-desc"></textarea>' +
       '<div class="row"><button id="dc-save">Save doctor</button>' +
       '<button id="dc-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="dc-err" hidden></p></div>';
+      '<p class="error" id="dc-err" hidden></p></div>' +
+      '<div class="card"><h3>Specialties</h3>' +
+      '<p class="info">Specialties go live right away — no approval needed. They are the choices in the Specialty list when you add or edit a doctor.</p>' +
+      '<div id="specialties-list"></div>' +
+      '<h3 id="specialty-form-title">Add a specialty</h3>' +
+      '<label>Specialty name</label><input id="sp-name" type="text" placeholder="e.g. Neurology">' +
+      '<div class="row"><button id="sp-save">Add specialty</button>' +
+      '<button id="sp-cancel" class="secondary" hidden>Cancel</button></div>' +
+      '<p class="error" id="sp-err" hidden></p></div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
        one-line-per-add-on Setup lines and the Chats card. */
     renderAddonsSection();
     renderDoctorsList();
+    renderSpecialtiesList();
     $('d-save').addEventListener('click', function () { saveDraft(false); });
     $('d-upload').addEventListener('click', function () { saveDraft(true); });
     $('dc-save').addEventListener('click', saveDoctor);
     $('dc-cancel').addEventListener('click', function () { doctorEditId = null; renderSetup(); });
+    $('sp-save').addEventListener('click', saveSpecialty);
+    $('sp-cancel').addEventListener('click', function () { specialtyEditName = null; renderSetup(); });
     wireIconField();
   }
   function renderDoctorsList() {
@@ -1428,6 +1451,87 @@
     if (doctorEditId) d.id = doctorEditId;
     rpc('save_doctor', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_doctor: d })
       .then(function () { doctorEditId = null; return loadClinic(); })
+      .then(function () { renderSetup(); })
+      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+  }
+  function renderSpecialtiesList() {
+    var el = $('specialties-list');
+    if (!el) return;
+    var list = shopSpecialties();
+    var doctors = (clinic && clinic.doctors) || [];
+    var h = '';
+    list.forEach(function (s) {
+      var used = doctors.filter(function (d) { return d.specialty === s; }).length;
+      h += '<div class="cart-line"><div><b>' + esc(s) + '</b>' +
+        (used ? '<br><span class="info">' + used + ' doctor' + (used === 1 ? '' : 's') + '</span>' : '') + '</div>' +
+        '<div class="row"><button class="small secondary" data-sp-edit="' + esc(s) + '">Edit</button>' +
+        (delSpecConfirm === s
+          ? '<span><b>Delete "' + esc(s) + '"?</b>' +
+            (used ? ' ' + used + ' doctor' + (used === 1 ? '' : 's') + ' ha' + (used === 1 ? 's' : 've') + ' this specialty — they will keep it until you change them.' : '') +
+            ' <button class="small danger" data-sp-del-yes="' + esc(s) + '">Yes, delete</button> <button class="small secondary" data-sp-del-no>Keep it</button></span>'
+          : '<button class="small danger" data-sp-del="' + esc(s) + '">Delete</button>') + '</div></div>';
+    });
+    el.innerHTML = h || '<p class="info">No specialties yet.</p>';
+    el.querySelectorAll('[data-sp-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        specialtyEditName = b.getAttribute('data-sp-edit');
+        $('sp-name').value = specialtyEditName;
+        $('specialty-form-title').textContent = 'Edit specialty — ' + specialtyEditName;
+        $('sp-save').textContent = 'Save changes';
+        $('sp-cancel').hidden = false;
+        window.scrollTo(0, document.getElementById('specialty-form-title').offsetTop - 80);
+      });
+    });
+    el.querySelectorAll('[data-sp-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (shopSpecialties().length <= 1) {
+          var err = $('sp-err');
+          err.hidden = false;
+          err.textContent = 'A clinic needs at least one specialty — add another one first.';
+          return;
+        }
+        delSpecConfirm = b.getAttribute('data-sp-del');
+        renderSpecialtiesList();
+      });
+    });
+    el.querySelectorAll('[data-sp-del-no]').forEach(function (b) {
+      b.addEventListener('click', function () { delSpecConfirm = null; renderSpecialtiesList(); });
+    });
+    el.querySelectorAll('[data-sp-del-yes]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var name = b.getAttribute('data-sp-del-yes');
+        var next = shopSpecialties().filter(function (s) { return s !== name; });
+        var err = $('sp-err');
+        b.disabled = true;
+        rpc('save_doctor_specialties', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_specialties: next, p_rename_from: null, p_rename_to: null })
+          .then(function () { delSpecConfirm = null; return loadClinic(); })
+          .then(function () { renderSetup(); })
+          .catch(function (e) { delSpecConfirm = null; err.hidden = false; err.textContent = 'Error: ' + e.message; });
+      });
+    });
+  }
+  function saveSpecialty() {
+    var err = $('sp-err');
+    var name = $('sp-name').value.trim();
+    if (!name) { err.hidden = false; err.textContent = 'Specialty name is required.'; return; }
+    var list = shopSpecialties();
+    var lower = name.toLowerCase();
+    var dup = list.some(function (s) { return s.toLowerCase() === lower; });
+    if (dup && (!specialtyEditName || specialtyEditName.toLowerCase() !== lower)) { err.hidden = false; err.textContent = '"' + name + '" is already in the list.'; return; }
+    var next = list.slice();
+    var renameFrom = null;
+    if (specialtyEditName) {
+      var idx = next.indexOf(specialtyEditName);
+      if (idx === -1) { err.hidden = false; err.textContent = 'That specialty is no longer in the list.'; return; }
+      if (next[idx] === name) { specialtyEditName = null; renderSetup(); return; }
+      next[idx] = name;
+      renameFrom = specialtyEditName;
+    } else {
+      next.push(name);
+    }
+    err.hidden = true;
+    rpc('save_doctor_specialties', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_specialties: next, p_rename_from: renameFrom, p_rename_to: renameFrom ? name : null })
+      .then(function () { specialtyEditName = null; delSpecConfirm = null; return loadClinic(); })
       .then(function () { renderSetup(); })
       .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
   }
