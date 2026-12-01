@@ -1735,10 +1735,10 @@
       var row = document.createElement('div');
       row.className = 'card';
       row.innerHTML =
-        '<label>Item name</label><input data-f="name" value="' + esc(item.name) + '">' +
+        '<label>Item name</label><input type="text" data-f="name" placeholder="e.g. Grilled Chicken" value="' + esc(item.name) + '">' +
         '<label>Price</label><input data-f="price" type="number" step="0.01" min="0" value="' + esc(item.price) + '">' +
-        '<label>Category (e.g. Starters, Main courses, Desserts, Drinks)</label><input data-f="category" value="' + esc(item.category || '') + '">' +
-        '<label>Description</label><input data-f="description" value="' + esc(item.description || '') + '">' +
+        '<label>Category (e.g. Starters, Main courses, Desserts, Drinks)</label><input type="text" data-f="category" value="' + esc(item.category || '') + '">' +
+        '<label>Description</label><input type="text" data-f="description" value="' + esc(item.description || '') + '">' +
         '<label>Picture</label>' +
         '<div class="pic-thumbs">' +
         (item.pic ? '<div class="pic-thumb"><img src="' + esc(item.pic) + '" alt="Menu item picture"><button class="small danger" data-pic-remove="' + i + '">Remove</button></div>' : '') +
@@ -1787,7 +1787,7 @@
     drawMenu();
     wireIconField();
     $('setup-add').addEventListener('click', function () {
-      draft.menu.push({ name: 'New item', price: 0, category: 'Menu', description: '', pic: '' });
+      draft.menu.push({ name: '', price: 0, category: 'Menu', description: '', pic: '' });
       drawMenu();
     });
     function collectDraft() {
