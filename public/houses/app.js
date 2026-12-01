@@ -1684,13 +1684,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Listings</h3>' +
-      '<p class="info">Listings go live right away — no approval needed.</p>' +
+      '<p class="info">Listings are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="listings-list"></div>' +
       '<h3 id="listing-form-title">Add a listing</h3>' +
       '<label>Street address</label><input id="l-address" type="text" placeholder="e.g. 12 Maple Street">' +
@@ -1710,7 +1706,14 @@
       '<p class="error" id="l-pics-status" hidden></p>' +
       '<div class="row"><button id="l-save">Save listing</button>' +
       '<button id="l-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="l-err" hidden></p></div>';
+      '<p class="error" id="l-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — agency details and listings together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1729,7 +1732,7 @@
   function renderListingsList() {
     var el = $('listings-list');
     if (!el) return;
-    var listings = (house && house.listings) || [];
+    var listings = (draft && draft.listings) || [];
     if (!listings.length) { el.innerHTML = '<p class="info">No listings yet.</p>'; return; }
     var h = '';
     listings.forEach(function (l) {
@@ -1742,7 +1745,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var l = listingById(Number(b.getAttribute('data-edit')));
+        var l = ((draft && draft.listings) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-edit')); })[0] || null;
         if (!l) return;
         listingEditId = l.id;
         $('l-address').value = l.address || '';
@@ -1776,13 +1779,12 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var l = listingById(Number(b.getAttribute('data-del-yes')));
+        var l = ((draft && draft.listings) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-del-yes')); })[0] || null;
         if (!l) return;
-        b.disabled = true;
-        rpc('delete_houses_listing', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_listing_id: l.id })
-          .then(function () { delConfirmId = null; return loadHouse(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderListingsList(); var er = $('l-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the listing leaves the draft; approval removes it live. */
+        draft.listings = (draft.listings || []).filter(function (x) { return String(x.id) !== String(l.id); });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1793,7 +1795,8 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      listings: (draft.listings || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1944,16 +1947,23 @@
     if (!l.address) { err.hidden = false; err.textContent = 'Street address is required.'; return; }
     if (!(l.price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
-    if (listingEditId) l.id = listingEditId;
-    rpc('save_houses_listing', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_listing: l })
-      .then(function () { listingEditId = null; return loadHouse(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the listing joins the draft; approval makes it live. */
+    if (!draft.listings) draft.listings = [];
+    if (listingEditId) {
+      l.id = listingEditId;
+      draft.listings = draft.listings.map(function (x) { return String(x.id) === String(listingEditId) ? l : x; });
+    } else {
+      l.id = -Date.now();
+      draft.listings = draft.listings.concat([l]);
+    }
+    listingEditId = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_houses_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        if (!draft.listings) draft.listings = (house && house.listings ? house.listings : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'houses', p_owner_key: SLUG }).then(function (on) {
