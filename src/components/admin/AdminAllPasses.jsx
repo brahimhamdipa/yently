@@ -629,6 +629,7 @@ export default function AdminAllPasses() {
     setCreating(true)
     try {
       const c = create
+      let trialNote = ''
       if (SHOP_TABLES.includes(system)) {
         const slug = slugify(c.slug)
         if (!slug) { setCreateError('The slug has to contain a letter or number.'); return }
@@ -639,13 +640,22 @@ export default function AdminAllPasses() {
         if (live) fields.live_data = live
         const { error } = await supabase.from(system).insert(fields)
         if (error) { setCreateError('Cannot add: ' + error.message); return }
+        // Direct Upload free for the first month of every new system:
+        // switch it on now with a one-month trial. Best effort — a
+        // failure leaves the pass added and says so in the status line.
+        if (['diner', 'barbers', 'pos', 'dealer', 'employee', 'bodyshop', 'houses', 'doctor', 'holiday', 'rentals', 'laundry', 'gym'].includes(SHOP_OWNER_TYPE[system])) {
+          const { error: trialErr } = await supabase.rpc('start_direct_upload_trial', { p_owner_type: SHOP_OWNER_TYPE[system], p_owner_key: slug })
+          trialNote = trialErr
+            ? ` Direct Upload trial was not started (${trialErr.message}).`
+            : ' Direct Upload is on free for the first month.'
+        }
         // Owner email for the new shop (Pass Recovery linkage),
         // through its own RPC — a failure leaves the pass added
         // and says so in the status line.
         if (c.ownerEmail && c.ownerEmail.trim()) {
           const { error: emailErr } = await supabase.rpc('set_shop_owner_email', { p_owner_type: SHOP_OWNER_TYPE[system], p_owner_key: slug, p_email: c.ownerEmail.trim() })
           if (emailErr) {
-            setStatus(`✓ Pass added, but the owner email was not saved (${emailErr.message}) — set it from the row below.`)
+            setStatus(`✓ Pass added, but the owner email was not saved (${emailErr.message}) — set it from the row below.${trialNote}`)
             setCreate(blankCreate(system))
             await load(true)
             return
@@ -722,7 +732,7 @@ export default function AdminAllPasses() {
         const { error } = await supabase.from('folder_passes').upsert({ folder, username: c.username.trim(), password: c.password, note: (c.note || '').trim() }, { onConflict: 'folder' })
         if (error) { setCreateError('Cannot add: ' + error.message); return }
       }
-      setStatus('✓ Pass added.')
+      setStatus('✓ Pass added.' + trialNote)
       setCreate(blankCreate(system))
       await load(true)
     } catch (err) {

@@ -167,6 +167,23 @@ const newShopSystemOf = (table) => {
   const m = /^(houses|doctor|holiday|rentals|laundry|gym)_shops$/.exec(table || '')
   return m ? m[1] : null
 }
+// Direct Upload trial scope: the 12 business systems only. Kids
+// changes go live at once, so a trial means nothing there; the
+// store and car-seller have no drafts either.
+const TRIAL_SYSTEMS = {
+  diner_restaurants: 'diner',
+  barbershop_shops: 'barbers',
+  pos_stores: 'pos',
+  dealer_shops: 'dealer',
+  employee_shops: 'employee',
+  bodyshop_shops: 'bodyshop',
+  houses_shops: 'houses',
+  doctor_shops: 'doctor',
+  holiday_shops: 'holiday',
+  rentals_shops: 'rentals',
+  laundry_shops: 'laundry',
+  gym_shops: 'gym',
+}
 // Inquiries / bookings / check-ins placed by visitors on the shop
 // pages (view + delete only, no editing).
 const NEW_RECORD_TABLES = ['houses_inquiries', 'doctor_appointments', 'holiday_bookings', 'rentals_bookings', 'laundry_orders', 'gym_bookings', 'gym_checkins']
@@ -1098,6 +1115,17 @@ export default function AdminStoreManage({ table: tableProp, onTableChange }) {
       const { error } = await q
       if (error) { setStatus('Error: ' + error.message); return }
     }
+    // Direct Upload free for the first month of every new system:
+    // switch it on now with a one-month trial. Insert only — editing
+    // an existing shop never restarts the trial. Best effort: a
+    // failure leaves the shop saved and says so in the status line.
+    let trialNote = ''
+    if (!id && TRIAL_SYSTEMS[table]) {
+      const { error: trialErr } = await supabase.rpc('start_direct_upload_trial', { p_owner_type: TRIAL_SYSTEMS[table], p_owner_key: fields.slug })
+      trialNote = trialErr
+        ? ` Direct Upload trial was not started (${trialErr.message}).`
+        : ' Direct Upload is on free for the first month.'
+    }
     // Saving an upload form creates its folder for real in the picture
     // storage (an empty marker file), so the customer can upload into
     // it right away. Best effort: a storage failure leaves the form
@@ -1110,7 +1138,7 @@ export default function AdminStoreManage({ table: tableProp, onTableChange }) {
         if (folderErr) folderNote = ` The folder "${folder}" could not be created (${folderErr.message}) — the form is saved; save it again to retry.`
       }
     }
-    setStatus(`✓ Saved "${rowLabel(draft)}".${folderNote}`)
+    setStatus(`✓ Saved "${rowLabel(draft)}".${folderNote}${trialNote}`)
     setDraft(blankDraft(table))
     reload()
   }

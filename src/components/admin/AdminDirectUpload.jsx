@@ -6,8 +6,9 @@ import { fetchAll, fmtDate } from '../../lib/admin'
 //
 // Direct Upload is a $5/month add-on: once it is on for a customer,
 // their uploads go live straight away, with no admin approval step.
-// It is OFF by default for everyone — a customer can only get it by
-// requesting it here, and the admin approves or denies the request.
+// Every new shop gets it free for the first month automatically (a
+// trial that ends by itself) — otherwise a customer can only get it
+// by requesting it here, and the admin approves or denies the request.
 //
 // REQUESTS — every request, newest first. Pending rows get Approve
 // (green) + Deny. Approving calls the review RPC (which flips the
@@ -160,9 +161,12 @@ export default function AdminDirectUpload() {
 
   const toggleSwitch = async (row, enabled) => {
     setError('')
+    // Switching it on by hand means paid — end any free trial.
+    const patch = { enabled, updated_at: new Date().toISOString() }
+    if (enabled) patch.trial_until = null
     const { error: err } = await supabase
       .from('direct_upload_switches')
-      .update({ enabled, updated_at: new Date().toISOString() })
+      .update(patch)
       .eq('owner_type', row.owner_type)
       .eq('owner_key', row.owner_key)
     if (err) { setError(err.message); return }
@@ -202,7 +206,7 @@ export default function AdminDirectUpload() {
     <div>
       <div className="hero-card">
         <h2>⚡ Direct Upload</h2>
-        <p>Direct Upload is a $5/month add-on. A customer requests it, you approve it here, and from then on their uploads go live straight away — no approval step. It is OFF by default for everyone, and every straight-to-live upload is still listed under Activity, so nothing is lost track of.</p>
+        <p>Direct Upload is a $5/month add-on. A customer requests it, you approve it here, and from then on their uploads go live straight away — no approval step. Every new shop gets it free for the first month automatically, and every straight-to-live upload is still listed under Activity, so nothing is lost track of.</p>
       </div>
 
       <div className="trip-tabs" style={{ marginBottom: 16 }}>
@@ -312,12 +316,12 @@ export default function AdminDirectUpload() {
           </form>
 
           {switches === null && <div className="hero-card"><p>Loading switches...</p></div>}
-          {switches !== null && switches.length === 0 && <p className="hint">No switches yet — every customer is OFF by default.</p>}
+          {switches !== null && switches.length === 0 && <p className="hint">No switches yet — new shops get Direct Upload free for the first month.</p>}
           {switches !== null && shownSwitches.length > 0 && (
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
               <table className="admin-table">
                 <thead>
-                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Updated</th></tr>
+                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Free until</th><th>Updated</th></tr>
                 </thead>
                 <tbody>
                   {shownSwitches.map(s => (
@@ -325,6 +329,7 @@ export default function AdminDirectUpload() {
                       <td>{s.owner_type}</td>
                       <td>{s.owner_key}</td>
                       <td><Switch on={s.enabled} onToggle={v => toggleSwitch(s, v)} /></td>
+                      <td>{s.trial_until && new Date(s.trial_until) > new Date() ? (<span>{fmtDate(s.trial_until)} <span style={{ background: '#fef3c7', color: '#92400e', borderRadius: 999, padding: '2px 8px', fontSize: 12, fontWeight: 700 }}>Trial</span></span>) : '—'}</td>
                       <td>{fmtDate(s.updated_at)}</td>
                     </tr>
                   ))}
