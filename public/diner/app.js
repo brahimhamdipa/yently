@@ -1887,7 +1887,7 @@
       }
       return rpc('get_diner_live', { p_slug: SLUG });
     }).then(function (json) {
-      if (!json) return; /* system or shop switched off — the notice above is already shown */
+      if (!json) { if (systemOff || shopOff) return; throw new Error('not found'); } /* deleted shop (null) must show "not found", not hang on Loading */
       if (!json.name) throw new Error('not found');
       data = json;
       data.menu = data.menu || [];
