@@ -793,7 +793,7 @@
   /* Staff lookup for Setup: prefers the owner list (which carries the
      password) and falls back to the public list. */
   function setupStaffById(id) {
-    var src = ownerStaff || (biz && biz.staff) || [];
+    var src = (draft && draft.staff) || ownerStaff || (biz && biz.staff) || [];
     return src.filter(function (s) { return String(s.id) === String(id); })[0] || null;
   }
   function loadBiz() {
@@ -1331,13 +1331,9 @@
       '<h3>Jobs</h3><div id="jobs-list"></div>' +
       '<label>New job</label><input id="job-new" type="text" placeholder="Job title">' +
       '<div class="row"><button id="job-add" class="secondary">Add job</button></div>' +
-      '<div class="row" style="margin-top:12px"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">' + esc(draftStatusText()) + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Staff</h3>' +
-      '<p class="info">Staff go live right away — no approval needed.</p>' +
+      '<p class="info">Staff are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page. Each employee keeps their own Log Time password.</p>' +
       '<div id="staff-list"></div>' +
       '<h3 id="staff-form-title">Add a staff member</h3>' +
       '<label>Employee code</label><input id="s-code" type="text">' +
@@ -1348,7 +1344,14 @@
       '<label>Note</label><textarea id="s-note" rows="2"></textarea>' +
       '<div class="row"><button id="s-save">Save staff member</button>' +
       '<button id="s-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="s-err" hidden></p></div>';
+      '<p class="error" id="s-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — business details, jobs and staff together.</p>' +
+      '<div class="row" style="margin-top:12px"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">' + esc(draftStatusText()) + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1430,7 +1433,7 @@
   function renderStaffList() {
     var el = $('staff-list');
     if (!el) return;
-    var list = ownerStaff || (biz && biz.staff) || [];
+    var list = (draft && draft.staff) || ownerStaff || (biz && biz.staff) || [];
     if (!list.length) { el.innerHTML = '<p class="info">No staff yet.</p>'; return; }
     var h = '';
     list.forEach(function (s) {
@@ -1468,11 +1471,10 @@
         var id = Number(b.getAttribute('data-sdel-yes'));
         b.disabled = true;
         syncDraftFields();
-        rpc('delete_employee_staff', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_staff_id: id })
-          .then(function () { staffDelConfirmId = null; return loadBiz(); })
-          .then(function () { return loadOwnerStaff(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { staffDelConfirmId = null; renderStaffList(); var er = $('s-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the staff member leaves the draft; approval removes them live. */
+        draft.staff = (draft.staff || []).filter(function (x) { return String(x.id) !== String(id); });
+        staffDelConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1490,11 +1492,16 @@
     var staff = { code: code, name: name, job: job, note: note, pass: pass, is_active: true };
     if (staffEditId != null) staff.id = staffEditId;
     syncDraftFields();
-    rpc('save_employee_staff', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_staff: staff })
-      .then(function () { staffEditId = null; return loadBiz(); })
-      .then(function () { return loadOwnerStaff(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the staff member joins the draft; approval makes it live. */
+    if (!draft.staff) draft.staff = [];
+    if (staffEditId != null) {
+      draft.staff = draft.staff.map(function (x) { return String(x.id) === String(staffEditId) ? staff : x; });
+    } else {
+      staff.id = -Date.now();
+      draft.staff = draft.staff.concat([staff]);
+    }
+    staffEditId = null;
+    renderSetup();
   }
   function syncDraftFields() {
     if (!draft || !$('d-name')) return;
@@ -1518,7 +1525,8 @@
       hours: draft.hours || '',
       about: draft.about || '',
       icon: draft.icon || '',
-      jobs: (draft.jobs || []).slice()
+      jobs: (draft.jobs || []).slice(),
+      staff: (draft.staff || []).slice()
     };
   }
   function draftStatusText() {
@@ -1593,6 +1601,9 @@
         });
       })
       .then(function () { return loadOwnerStaff(); })
+      .then(function () {
+        if (!draft.staff) draft.staff = (ownerStaff || []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
+      })
       .then(function () { renderSetup(); })
       .catch(function (e) {
         var el = $('view-setup');
