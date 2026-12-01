@@ -1866,6 +1866,7 @@
         passLocked = st === 'locked';
         empUnlocked = !passLocked;
         renderShop();
+        updateBadges();
       });
     }).catch(function (e) {
       $('view-shop').innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
