@@ -1072,7 +1072,7 @@
       '<span class="field-label">Pickup date ' + helpHtml('pickup') + '</span><input id="bk-pickup" type="date" value="' + todayLocal() + '">' +
       '<span class="field-label">Return date ' + helpHtml('ret') + '</span><input id="bk-return" type="date" value="' + tomorrowLocal() + '">' +
       '<div id="bk-total"></div>' +
-      '<div class="row"><button id="bk-go">Book this car</button></div>' +
+      '<div class="row"><button id="bk-go">Book this car</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="bk-err" hidden></p>' +
       '<div id="bk-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -1116,6 +1116,14 @@
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
       });
+    });
+    $('bk-clear').addEventListener('click', function () {
+      var car = $('bk-car'); if (car) car.selectedIndex = 0;
+      var drv = $('bk-driver'); if (drv) drv.value = '';
+      $('bk-name').value = ''; $('bk-phone').value = ''; $('bk-email').value = '';
+      $('bk-pickup').value = todayLocal(); $('bk-return').value = tomorrowLocal();
+      $('bk-err').hidden = true; $('bk-out').innerHTML = '';
+      updateBookTotal();
     });
   }
 
