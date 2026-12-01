@@ -1629,10 +1629,6 @@
       '<label>Email</label><input id="d-email" type="email" value="' + esc(draft.email || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Membership plans</h3>' +
       '<p class="info">Plans are part of the draft — save the draft to keep plan changes.</p>' +
@@ -1676,7 +1672,13 @@
       '<p class="info" id="t-photo-out">One picture for this trainer. It is shrunk before uploading.</p>' +
       '<div class="row"><button id="t-save">Save trainer</button>' +
       '<button id="t-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="t-err" hidden></p></div>';
+      '<p class="error" id="t-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — gym details, membership plans, classes and trainers together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p></div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
