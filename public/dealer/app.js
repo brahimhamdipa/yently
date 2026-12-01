@@ -1012,7 +1012,7 @@
       '<label>Email (optional)</label><input id="td-email" type="email" placeholder="Email address">' +
       '<label>Date</label><input id="td-date" type="date" value="' + todayLocal() + '">' +
       '<label>Time</label><select id="td-time">' + timeOptions() + '</select>' +
-      '<div class="row"><button id="td-go">Book test drive</button></div>' +
+      '<div class="row"><button id="td-go">Book test drive</button><button id="td-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="td-err" hidden></p>' +
       '<div id="td-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -1044,6 +1044,13 @@
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
       });
+    });
+    $('td-clear').addEventListener('click', function () {
+      var veh = $('td-vehicle'); if (veh) veh.selectedIndex = 0;
+      $('td-name').value = ''; $('td-phone').value = ''; $('td-email').value = '';
+      $('td-date').value = todayLocal();
+      var tm = $('td-time'); if (tm) tm.selectedIndex = 0;
+      $('td-err').hidden = true; $('td-out').innerHTML = '';
     });
   }
 
