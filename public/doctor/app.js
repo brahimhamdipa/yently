@@ -1280,7 +1280,7 @@
       return;
     }
     var specOpts = function (sel) {
-      var list = shopSpecialties();
+      var list = (draft && draft.specialties && draft.specialties.length) ? draft.specialties.slice() : shopSpecialties();
       /* A doctor whose specialty was deleted from the list keeps it:
          include it so editing that doctor does not silently change it. */
       if (sel && list.indexOf(sel) === -1) list = [sel].concat(list);
@@ -1318,13 +1318,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Doctors</h3>' +
-      '<p class="info">Doctors go live right away — no approval needed.</p>' +
+      '<p class="info">Doctors are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="doctors-list"></div>' +
       '<h3 id="doctor-form-title">Add a doctor</h3>' +
       '<label>Doctor name</label><input id="dc-name" type="text" placeholder="e.g. Dr. Robin Fox">' +
@@ -1336,13 +1332,20 @@
       '<button id="dc-cancel" class="secondary" hidden>Cancel edit</button></div>' +
       '<p class="error" id="dc-err" hidden></p></div>' +
       '<div class="card"><h3>Specialties</h3>' +
-      '<p class="info">Specialties go live right away — no approval needed. They are the choices in the Specialty list when you add or edit a doctor.</p>' +
+      '<p class="info">Specialties are part of your draft too — they are the choices in the Specialty list when you add or edit a doctor. Save or upload the whole page at the bottom to make them live.</p>' +
       '<div id="specialties-list"></div>' +
       '<h3 id="specialty-form-title">Add a specialty</h3>' +
       '<label>Specialty name</label><input id="sp-name" type="text" placeholder="e.g. Neurology">' +
       '<div class="row"><button id="sp-save">Add specialty</button>' +
       '<button id="sp-cancel" class="secondary" hidden>Cancel</button></div>' +
-      '<p class="error" id="sp-err" hidden></p></div>';
+      '<p class="error" id="sp-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — clinic details, doctors and specialties together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1361,7 +1364,7 @@
   function renderDoctorsList() {
     var el = $('doctors-list');
     if (!el) return;
-    var doctors = (clinic && clinic.doctors) || [];
+    var doctors = (draft && draft.doctors) || [];
     if (!doctors.length) { el.innerHTML = '<p class="info">No doctors yet.</p>'; return; }
     var h = '';
     doctors.forEach(function (d) {
@@ -1374,7 +1377,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var d = doctorById(Number(b.getAttribute('data-edit')));
+        var d = ((draft && draft.doctors) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-edit')); })[0] || null;
         if (!d) return;
         doctorEditId = d.id;
         $('dc-name').value = d.name || '';
@@ -1398,13 +1401,12 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var d = doctorById(Number(b.getAttribute('data-del-yes')));
+        var d = ((draft && draft.doctors) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-del-yes')); })[0] || null;
         if (!d) return;
-        b.disabled = true;
-        rpc('delete_doctor', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_doctor_id: d.id })
-          .then(function () { delConfirmId = null; return loadClinic(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderDoctorsList(); var er = $('dc-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the doctor leaves the draft; approval removes it live. */
+        draft.doctors = (draft.doctors || []).filter(function (x) { return String(x.id) !== String(d.id); });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1415,7 +1417,9 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      doctors: (draft.doctors || []).slice(),
+      specialties: (draft.specialties || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1456,17 +1460,23 @@
     if (!d.name) { err.hidden = false; err.textContent = 'Doctor name is required.'; return; }
     if (!(d.price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
-    if (doctorEditId) d.id = doctorEditId;
-    rpc('save_doctor', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_doctor: d })
-      .then(function () { doctorEditId = null; return loadClinic(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the doctor joins the draft; approval makes it live. */
+    if (!draft.doctors) draft.doctors = [];
+    if (doctorEditId) {
+      d.id = doctorEditId;
+      draft.doctors = draft.doctors.map(function (x) { return String(x.id) === String(doctorEditId) ? d : x; });
+    } else {
+      d.id = -Date.now();
+      draft.doctors = draft.doctors.concat([d]);
+    }
+    doctorEditId = null;
+    renderSetup();
   }
   function renderSpecialtiesList() {
     var el = $('specialties-list');
     if (!el) return;
-    var list = shopSpecialties();
-    var doctors = (clinic && clinic.doctors) || [];
+    var list = (draft && draft.specialties) || [];
+    var doctors = (draft && draft.doctors) || [];
     var h = '';
     list.forEach(function (s) {
       var used = doctors.filter(function (d) { return d.specialty === s; }).length;
@@ -1492,7 +1502,7 @@
     });
     el.querySelectorAll('[data-sp-del]').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (shopSpecialties().length <= 1) {
+        if (((draft && draft.specialties) || []).length <= 1) {
           var err = $('sp-err');
           err.hidden = false;
           err.textContent = 'A clinic needs at least one specialty — add another one first.';
@@ -1508,13 +1518,11 @@
     el.querySelectorAll('[data-sp-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
         var name = b.getAttribute('data-sp-del-yes');
-        var next = shopSpecialties().filter(function (s) { return s !== name; });
-        var err = $('sp-err');
-        b.disabled = true;
-        rpc('save_doctor_specialties', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_specialties: next, p_rename_from: null, p_rename_to: null })
-          .then(function () { delSpecConfirm = null; return loadClinic(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delSpecConfirm = null; err.hidden = false; err.textContent = 'Error: ' + e.message; });
+        var next = ((draft && draft.specialties) || []).filter(function (s) { return s !== name; });
+        /* Draft-only: doctors keep the deleted specialty until changed. */
+        draft.specialties = next;
+        delSpecConfirm = null;
+        renderSetup();
       });
     });
   }
@@ -1522,7 +1530,7 @@
     var err = $('sp-err');
     var name = $('sp-name').value.trim();
     if (!name) { err.hidden = false; err.textContent = 'Specialty name is required.'; return; }
-    var list = shopSpecialties();
+    var list = (draft && draft.specialties) || [];
     var lower = name.toLowerCase();
     var dup = list.some(function (s) { return s.toLowerCase() === lower; });
     if (dup && (!specialtyEditName || specialtyEditName.toLowerCase() !== lower)) { err.hidden = false; err.textContent = '"' + name + '" is already in the list.'; return; }
@@ -1538,15 +1546,23 @@
       next.push(name);
     }
     err.hidden = true;
-    rpc('save_doctor_specialties', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_specialties: next, p_rename_from: renameFrom, p_rename_to: renameFrom ? name : null })
-      .then(function () { specialtyEditName = null; delSpecConfirm = null; return loadClinic(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the rename also moves every draft doctor on the old name. */
+    draft.specialties = next;
+    if (renameFrom) {
+      (draft.doctors || []).forEach(function (x) { if (x.specialty === renameFrom) x.specialty = name; });
+    }
+    specialtyEditName = null; delSpecConfirm = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_doctor_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        if (!draft.doctors) draft.doctors = (clinic && clinic.doctors ? clinic.doctors : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
+        if (!draft.specialties) {
+          var liveSpecs = (clinic && clinic.specialties) || [];
+          draft.specialties = liveSpecs.length ? liveSpecs.slice() : SPECIALTIES.slice();
+        }
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'doctor', p_owner_key: SLUG }).then(function (on) {
