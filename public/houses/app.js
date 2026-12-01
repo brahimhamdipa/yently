@@ -1164,6 +1164,9 @@
         '<br>Total interest: ' + money(Math.round(interest)) + '</p>' +
         '<button class="secondary" id="mort-schedule">Show full schedule</button><div id="mort-schedule-out"></div>';
       $('mort-schedule').addEventListener('click', function () {
+        var schedOut = $('mort-schedule-out');
+        var schedBtn = $('mort-schedule');
+        if (schedOut.innerHTML) { schedOut.innerHTML = ''; schedBtn.textContent = 'Show full schedule'; return; }
         var bal = principal;
         var j = rate / 1200;
         var rowsHtml = '<table class="info-table"><tr><th>Month</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
@@ -1177,7 +1180,8 @@
             '</td><td>' + money(round2(bal)) + '</td></tr>';
         }
         rowsHtml += '</table>';
-        $('mort-schedule-out').innerHTML = rowsHtml;
+        schedOut.innerHTML = rowsHtml;
+        schedBtn.textContent = 'Hide full schedule';
       });
     });
     $('ask-form').addEventListener('submit', function (e) {
@@ -1343,6 +1347,9 @@
         '<br>Total interest: ' + money(Math.round(interest)) + '</p>' +
         '<button class="secondary" id="inq-mort-schedule">Show full schedule</button><div id="inq-mort-schedule-out"></div>';
       $('inq-mort-schedule').addEventListener('click', function () {
+        var schedOut = $('inq-mort-schedule-out');
+        var schedBtn = $('inq-mort-schedule');
+        if (schedOut.innerHTML) { schedOut.innerHTML = ''; schedBtn.textContent = 'Show full schedule'; return; }
         var bal = principal;
         var j = rate / 1200;
         var rowsHtml = '<table class="info-table"><tr><th>Month</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
@@ -1356,7 +1363,8 @@
             '</td><td>' + money(round2(bal)) + '</td></tr>';
         }
         rowsHtml += '</table>';
-        $('inq-mort-schedule-out').innerHTML = rowsHtml;
+        schedOut.innerHTML = rowsHtml;
+        schedBtn.textContent = 'Hide full schedule';
       });
     });
   }
