@@ -571,6 +571,7 @@
   var bookingsErr = ''; // last bookings error, shown inline above the list
   var delBookingId = null; // booking id awaiting an in-page delete confirmation
   var clearBookingsConfirm = false; // true while the clear-all bookings confirmation is showing
+  var viewBookingId = null; // booking id whose confirmation is open in the Bookings list
   var delConfirmId = null; // property id awaiting an in-page delete confirmation
   var slideIdx = {}; // property id -> current slideshow picture index
   var detailPropertyId = null; // property id shown in the details popup
@@ -1133,9 +1134,37 @@
     if (d.note) lines.push('Note: ' + esc(d.note));
     return lines.join('<br>');
   }
+  /* The "Booking confirmed" box from the Book tab, rebuilt from the
+     saved booking — the Book tab's box is in-memory only and vanishes
+     on a tab switch, so the Bookings list rebuilds it here from the
+     database row. The price comes from the property list, the same
+     standard rate the Book tab used. */
+  function bookingConfirmation(b) {
+    var d = b.data || {};
+    var ref = 'HO-' + String(b.id == null ? '' : b.id).padStart(6, '0');
+    var prop = null;
+    if (d.property) prop = ((holiday && holiday.properties) || []).filter(function (p) { return p.name === d.property; })[0] || null;
+    var nights = Number(d.nights || 0);
+    var h = '<div class="receipt"><h3>Booking confirmed</h3><p>' +
+      '<strong>Reference:</strong> ' + esc(ref) + '<br>' +
+      '<strong>Property:</strong> ' + esc(d.property || '') + (prop ? ' — ' + money(prop.price) + ' / night' : '') + '<br>';
+    if (d.arrival && nights) {
+      h += '<strong>Stay:</strong> ' + esc(d.arrival) + ' to ' + esc(addDays(d.arrival, nights)) + ' (' + nights + (nights === 1 ? ' night' : ' nights');
+      if (d.guests != null && d.guests !== '') h += ', ' + esc(d.guests) + (Number(d.guests) === 1 ? ' guest' : ' guests');
+      h += ')<br>';
+    }
+    if (prop && nights) h += '<strong>Total:</strong> ' + money(nights * Number(prop.price || 0)) + ' (standard rate)<br>';
+    if (d.name) h += '<strong>Name:</strong> ' + esc(d.name) + '<br>';
+    if (d.phone) h += '<strong>Phone:</strong> ' + esc(d.phone) + '<br>';
+    if (d.email) h += '<strong>Email:</strong> ' + esc(d.email) + '<br>';
+    if (d.note) h += '<strong>Note:</strong> ' + esc(d.note) + '<br>';
+    h += '</p><p class="hint">Pay at the property.</p></div>';
+    return h;
+  }
   function renderBookingsList() {
     var el = $('bookings-list');
     if (!el) return;
+    if (viewBookingId != null && !bookings.some(function (b) { return b.id === viewBookingId; })) viewBookingId = null;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No bookings yet.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
@@ -1150,18 +1179,27 @@
       var delBtn = (delBookingId === b.id
         ? '<span><b>Delete this booking?</b> <button class="small danger" data-del-booking-yes="' + b.id + '" data-kind="' + b.kind + '">Yes, delete</button> <button class="small secondary" data-del-booking-no="' + b.id + '">Keep it</button></span>'
         : '<button class="small danger" data-del-booking="' + b.id + '">Delete</button>');
+      var viewBtn = '<button class="small" data-view-booking="' + b.id + '">' + (viewBookingId === b.id ? 'Hide confirmation' : 'View confirmation') + '</button>';
       h += '<div class="card"><h3>Booking #' + esc(b.id) +
         (b.status && b.status !== 'active' ? ' <span class="voided">(' + esc(b.status) + ')</span>' : '') + '</h3>' +
         '<p class="info">' + esc(fmtDT(b.created_at)) + '</p>' +
         '<p>' + bookingDetails(b) + '</p>' +
+        (viewBookingId === b.id ? bookingConfirmation(b) : '') +
         (b.status === 'active'
           ? (cancelConfirmId === b.id
             ? '<p><b>Cancel this booking?</b></p><div class="row"><button class="small danger" data-cancel-yes="' + b.id + '" data-kind="' + b.kind + '">Yes, cancel</button><button class="small secondary" data-cancel-no="' + b.id + '">Keep it</button></div>'
-            : '<div class="row"><button class="small" data-done="' + b.id + '" data-kind="' + b.kind + '">Mark done</button><button class="small danger" data-cancel="' + b.id + '" data-kind="' + b.kind + '">Cancel</button>' + delBtn + '</div>')
-          : '<div class="row">' + delBtn + '</div>') +
+            : '<div class="row">' + viewBtn + '<button class="small" data-done="' + b.id + '" data-kind="' + b.kind + '">Mark done</button><button class="small danger" data-cancel="' + b.id + '" data-kind="' + b.kind + '">Cancel</button>' + delBtn + '</div>')
+          : '<div class="row">' + viewBtn + delBtn + '</div>') +
         '</div>';
     });
     el.innerHTML = h;
+    el.querySelectorAll('[data-view-booking]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = Number(btn.getAttribute('data-view-booking'));
+        viewBookingId = (viewBookingId === id) ? null : id;
+        renderBookingsList();
+      });
+    });
     el.querySelectorAll('[data-done]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = Number(btn.getAttribute('data-done'));
