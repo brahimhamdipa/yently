@@ -572,6 +572,7 @@
   var cancelConfirmId = null; // inquiry id awaiting an in-page cancel confirmation
   var delInqConfirmId = null; // inquiry id awaiting an in-page delete confirmation
   var clearInqConfirm = false; // true while the clear-all-inquiries confirmation is open
+  var viewHomeId = null; // inquiry id whose home is open in the Inquiries list
   var bookingsErr = ''; // last inquiries error, shown inline above the list
   var delConfirmId = null; // listing id awaiting an in-page delete confirmation
   var slideIdx = {}; // listing id -> current slideshow picture index
@@ -848,7 +849,7 @@
     if (bookingsTimer) { clearInterval(bookingsTimer); bookingsTimer = null; }
     if (view === 'homes') renderHomes();
     if (view === 'favorites') renderFavorites();
-    if (view === 'inquiries') { renderInquiries(); bookingsTimer = setInterval(function () { if (currentView === 'inquiries' && empUnlocked) loadBookings(true); }, 5000); }
+    if (view === 'inquiries') { renderInquiries(); bookingsTimer = setInterval(function () { if (currentView === 'inquiries' && empUnlocked && viewHomeId === null) loadBookings(true); }, 5000); }
     if (view === 'setup') renderSetup();
     if (view === 'detail') renderDetail();
     window.scrollTo(0, 0);
@@ -951,6 +952,7 @@
         if (currentView === 'homes') renderHomesGridOnly();
         else if (currentView === 'favorites') renderFavorites();
         else if (currentView === 'detail') renderDetail();
+        else if (currentView === 'inquiries') renderBookingsList();
       });
     });
     root.querySelectorAll('[data-slide-next]').forEach(function (b) {
@@ -962,6 +964,7 @@
         if (currentView === 'homes') renderHomesGridOnly();
         else if (currentView === 'favorites') renderFavorites();
         else if (currentView === 'detail') renderDetail();
+        else if (currentView === 'inquiries') renderBookingsList();
       });
     });
     root.querySelectorAll('[data-view-detail]').forEach(function (b) {
@@ -1265,9 +1268,102 @@
     if (d.message) lines.push('Message: ' + esc(d.message));
     return lines.join('<br>');
   }
+  /* The home behind an inquiry, found by the label the inquiry stored
+     ("12 Maple Street, Maplewood" — address + city). */
+  function listingForInquiry(b) {
+    var d = b.data || {};
+    if (!d.listing) return null;
+    return ((house && house.listings) || []).filter(function (l) { return listingLabel(l) === d.listing; })[0] || null;
+  }
+  /* The house-only part of the Homes "View home" detail — photos,
+     price, address, description, Home info, Features and the Mortgage
+     calculator — without the "Ask about this home" form. The
+     calculator inputs use the inq- prefix so they never collide with
+     the detail popup's mort- ids. */
+  function inquiryHomeHtml(l) {
+    var rows = [
+      ['Bedrooms', l.bedrooms], ['Bathrooms', l.bathrooms],
+      ['Square feet', l.sqft ? fmtNum(l.sqft) : ''],
+      ['Home age', (l.age != null && l.age !== '') ? l.age + ' years' : ''],
+      ['Stories', l.stories]
+    ];
+    var feats = (l.features || []).map(function (f) {
+      return '<span class="chip">' + esc(f) + '</span>';
+    }).join(' ');
+    var h = '<div style="margin-top:12px;border-top:1px solid #ddd;padding-top:12px">' +
+      listingSlideshowHtml(l) +
+      '<p><span class="price">' + money(l.price) + '</span><br>' +
+      '<b>' + esc(l.address) + '</b><br>' +
+      '<span class="info">' + esc(l.city || '') + (l.zip ? ', ' + esc(l.zip) : '') + '</span></p>' +
+      (l.description ? '<p>' + esc(l.description) + '</p>' : '') +
+      '<h3>Home info</h3><div class="detail-list">';
+    rows.forEach(function (r) {
+      if (r[1] === '' || r[1] == null) return;
+      h += '<div class="detail-row"><span>' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>';
+    });
+    h += '</div>' +
+      (feats ? '<h3>Features</h3><p>' + feats + '</p>' : '') +
+      '<h3>Mortgage calculator</h3>' +
+      '<p class="info">Estimate only — taxes, insurance, and fees are not included.</p>' +
+      '<label>Price of home</label><input id="inq-mort-price" type="number" min="0" value="' + esc(l.price == null ? '' : l.price) + '">' +
+      '<label>Down payment</label><input id="inq-mort-down" type="number" min="0" value="0">' +
+      '<label>Years</label><input id="inq-mort-years" type="number" min="1" max="50" value="30">' +
+      '<label>Annual interest rate (%)</label><input id="inq-mort-rate" type="number" step="0.01" min="0" value="7.5">' +
+      '<div class="row"><button id="inq-mort-calc">Calculate</button></div>' +
+      '<p class="error" id="inq-mort-err" hidden></p>' +
+      '<div id="inq-mort-out" style="margin-top:12px"></div>' +
+      '</div>';
+    return h;
+  }
+  function wireInquiryMortgage() {
+    var calc = $('inq-mort-calc');
+    if (!calc) return;
+    calc.addEventListener('click', function () {
+      var err = $('inq-mort-err');
+      var out = $('inq-mort-out');
+      var price = Number($('inq-mort-price').value) || 0;
+      var down = Number($('inq-mort-down').value) || 0;
+      var years = Number($('inq-mort-years').value) || 0;
+      var rate = Number($('inq-mort-rate').value) || 0;
+      if (price <= 0 || years <= 0 || years > 50 || down < 0 || down >= price) {
+        err.hidden = false;
+        err.textContent = 'Check the numbers: price above zero, down payment below the price, years between 1 and 50.';
+        return;
+      }
+      err.hidden = true;
+      var m = monthlyMortgage(price, down, rate, years);
+      var n = years * 12;
+      var principal = price - down;
+      var paymentsTotal = m * n;
+      var total = paymentsTotal + down;
+      var interest = total - down - principal;
+      out.innerHTML = '<div class="total">Monthly payment: <span class="big">' + money(m) + '</span></div>' +
+        '<p>Total of ' + n + ' payments: ' + money(Math.round(paymentsTotal)) +
+        '<br>Total cost including down payment: ' + money(Math.round(total)) +
+        '<br>Total interest: ' + money(Math.round(interest)) + '</p>' +
+        '<button class="secondary" id="inq-mort-schedule">Show full schedule</button><div id="inq-mort-schedule-out"></div>';
+      $('inq-mort-schedule').addEventListener('click', function () {
+        var bal = principal;
+        var j = rate / 1200;
+        var rowsHtml = '<table class="info-table"><tr><th>Month</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
+        for (var k = 1; k <= n; k++) {
+          var intr = bal * j;
+          var prin = m - intr;
+          bal = bal - prin;
+          if (bal < 0) bal = 0;
+          rowsHtml += '<tr><td>' + k + '</td><td>' + money(round2(intr)) +
+            '</td><td>' + money(round2(prin)) +
+            '</td><td>' + money(round2(bal)) + '</td></tr>';
+        }
+        rowsHtml += '</table>';
+        $('inq-mort-schedule-out').innerHTML = rowsHtml;
+      });
+    });
+  }
   function renderBookingsList() {
     var el = $('bookings-list');
     if (!el) return;
+    if (viewHomeId != null && !bookings.some(function (b) { return b.id === viewHomeId; })) viewHomeId = null;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No inquiries yet.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
@@ -1280,23 +1376,34 @@
     }
     bookings.forEach(function (b) {
       var actions = '';
+      var viewBtn = '<button class="small" data-view-home="' + b.id + '">' + (viewHomeId === b.id ? 'Hide home' : 'View home') + '</button>';
       if (cancelConfirmId === b.id) {
         actions = '<p><b>Cancel this inquiry?</b></p><div class="row"><button class="small danger" data-cancel-yes="' + b.id + '" data-kind="' + b.kind + '">Yes, cancel</button><button class="small secondary" data-cancel-no="' + b.id + '">Keep it</button></div>';
       } else if (delInqConfirmId === b.id) {
         actions = '<p><b>Delete this inquiry?</b></p><div class="row"><button class="small danger" data-del-inq-yes="' + b.id + '" data-kind="' + b.kind + '">Yes, delete</button><button class="small secondary" data-del-inq-no="' + b.id + '">Keep it</button></div>';
       } else if (b.status === 'active') {
-        actions = '<div class="row"><button class="small" data-done="' + b.id + '" data-kind="' + b.kind + '">Mark done</button><button class="small danger" data-cancel="' + b.id + '" data-kind="' + b.kind + '">Cancel</button><button class="small danger" data-del-inq="' + b.id + '">Delete</button></div>';
+        actions = '<div class="row">' + viewBtn + '<button class="small" data-done="' + b.id + '" data-kind="' + b.kind + '">Mark done</button><button class="small danger" data-cancel="' + b.id + '" data-kind="' + b.kind + '">Cancel</button><button class="small danger" data-del-inq="' + b.id + '">Delete</button></div>';
       } else {
-        actions = '<div class="row"><button class="small danger" data-del-inq="' + b.id + '">Delete</button></div>';
+        actions = '<div class="row">' + viewBtn + '<button class="small danger" data-del-inq="' + b.id + '">Delete</button></div>';
       }
       h += '<div class="card"><h3>Inquiry #' + esc(b.id) +
         (b.status && b.status !== 'active' ? ' <span class="voided">(' + esc(b.status) + ')</span>' : '') + '</h3>' +
         '<p class="info">' + esc(fmtDT(b.created_at)) + '</p>' +
         '<p>' + bookingDetails(b) + '</p>' +
+        (viewHomeId === b.id ? (listingForInquiry(b) ? inquiryHomeHtml(listingForInquiry(b)) : '<p class="info">That home is no longer listed.</p>') : '') +
         actions +
         '</div>';
     });
     el.innerHTML = h;
+    el.querySelectorAll('[data-view-home]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = Number(btn.getAttribute('data-view-home'));
+        viewHomeId = (viewHomeId === id) ? null : id;
+        renderBookingsList();
+      });
+    });
+    attachListingCardListeners(el);
+    wireInquiryMortgage();
     el.querySelectorAll('[data-done]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = Number(btn.getAttribute('data-done'));
