@@ -1018,7 +1018,7 @@
       '<span class="field-label">Guests ' + helpHtml('guests') + '</span><input id="bk-guests" type="number" min="1" step="1" inputmode="numeric" value="2">' +
       '<span class="field-label">Note (optional) ' + helpHtml('note') + '</span><textarea id="bk-note" placeholder="Anything the business should know?"></textarea>' +
       '<div class="total" id="bk-total"></div>' +
-      '<div class="row"><button id="bk-go">Confirm booking</button></div>' +
+      '<div class="row"><button id="bk-go">Confirm booking</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="bk-err" hidden></p>' +
       '<div id="bk-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -1076,6 +1076,14 @@
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
       });
+    });
+    $('bk-clear').addEventListener('click', function () {
+      var prop = $('bk-property'); if (prop) prop.selectedIndex = 0;
+      $('bk-name').value = ''; $('bk-phone').value = ''; $('bk-email').value = '';
+      $('bk-arrival').value = todayLocal();
+      $('bk-nights').value = 2; $('bk-guests').value = 2; $('bk-note').value = '';
+      $('bk-err').hidden = true; $('bk-out').innerHTML = '';
+      updateTotal();
     });
   }
 
