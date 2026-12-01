@@ -1463,13 +1463,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Properties</h3>' +
-      '<p class="info">Properties go live right away — no approval needed.</p>' +
+      '<p class="info">Properties are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="properties-list"></div>' +
       '<h3 id="property-form-title">Add a property</h3>' +
       '<label>Property name</label><input id="v-name" type="text" placeholder="e.g. Sea View Apartment">' +
@@ -1485,7 +1481,14 @@
       '<p class="error" id="v-pics-status" hidden></p>' +
       '<div class="row"><button id="v-save">Save property</button>' +
       '<button id="v-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="v-err" hidden></p></div>';
+      '<p class="error" id="v-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — business details and properties together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1504,7 +1507,7 @@
   function renderPropertiesList() {
     var el = $('properties-list');
     if (!el) return;
-    var properties = (holiday && holiday.properties) || [];
+    var properties = (draft && draft.properties) || [];
     if (!properties.length) { el.innerHTML = '<p class="info">No properties yet.</p>'; return; }
     var h = '';
     properties.forEach(function (p) {
@@ -1517,7 +1520,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var p = propertyById(Number(b.getAttribute('data-edit')));
+        var p = ((draft && draft.properties) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-edit')); })[0] || null;
         if (!p) return;
         propertyEditId = p.id;
         $('v-name').value = p.name || '';
@@ -1545,13 +1548,12 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var p = propertyById(Number(b.getAttribute('data-del-yes')));
+        var p = ((draft && draft.properties) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-del-yes')); })[0] || null;
         if (!p) return;
-        b.disabled = true;
-        rpc('delete_holiday_property', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_property_id: p.id })
-          .then(function () { delConfirmId = null; return loadHoliday(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderPropertiesList(); var er = $('v-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the property leaves the draft; approval removes it live. */
+        draft.properties = (draft.properties || []).filter(function (x) { return String(x.id) !== String(p.id); });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1562,7 +1564,8 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      properties: (draft.properties || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1704,16 +1707,23 @@
     if (!p.name) { err.hidden = false; err.textContent = 'Property name is required.'; return; }
     if (!(p.price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
-    if (propertyEditId) p.id = propertyEditId;
-    rpc('save_holiday_property', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_property: p })
-      .then(function () { propertyEditId = null; return loadHoliday(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the property joins the draft; approval makes it live. */
+    if (!draft.properties) draft.properties = [];
+    if (propertyEditId) {
+      p.id = propertyEditId;
+      draft.properties = draft.properties.map(function (x) { return String(x.id) === String(propertyEditId) ? p : x; });
+    } else {
+      p.id = -Date.now();
+      draft.properties = draft.properties.concat([p]);
+    }
+    propertyEditId = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_holiday_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        if (!draft.properties) draft.properties = (holiday && holiday.properties ? holiday.properties : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'holiday', p_owner_key: SLUG }).then(function (on) {
