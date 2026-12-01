@@ -1241,7 +1241,7 @@
       }
       return rpc('get_kids_science_live', { p_slug: SLUG });
     }).then(function (json) {
-      if (!json) return; // system or shop switched off — nothing to load
+      if (!json) { if (systemOff || shopOff) return; throw new Error('not found'); } // deleted school (null) must show "not found", not hang on Loading
       if (!json || !json.name) throw new Error('not found');
       data = json;
       /* Per-shop live chat: visitor bubble. ShopChat checks the
