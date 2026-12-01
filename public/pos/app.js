@@ -836,7 +836,7 @@
   function updateBadges() {
     var cc = $('cart-count');
     var c = cartCount();
-    cc.hidden = c === 0;
+    cc.hidden = false;
     cc.textContent = c;
   }
   function taxRate() { return Number(store && store.taxRate != null ? store.taxRate : 0.08); }
