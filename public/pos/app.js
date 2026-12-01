@@ -1625,13 +1625,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Tax rate (%)</label><input id="d-tax" type="number" min="0" max="30" step="0.1" value="' + (Number(draft.taxRate || 0.08) * 100) + '">' +
       '<label>Receipt message</label><input id="d-msg" type="text" value="' + esc(draft.receiptMessage || '') + '">' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Items</h3>' +
-      '<p class="info">Items go live right away — no approval needed. Stock drops by itself with every sale.</p>' +
+      '<p class="info">Items are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page. Stock still drops by itself with every sale.</p>' +
       '<div id="items-list"></div>' +
       '<h3 id="item-form-title">Add an item</h3>' +
       '<label>Name</label><input id="i-name" type="text">' +
@@ -1649,7 +1645,13 @@
       '<div class="row"><button type="button" class="secondary" id="i-scan">📷 Scan barcode</button></div>' +
       '<div class="row"><button id="i-save">Save item</button>' +
       '<button id="i-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="i-err" hidden></p></div>';
+      '<p class="error" id="i-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — store details and items together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p></div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1700,7 +1702,7 @@
   function renderItemsList() {
     var el = $('items-list');
     if (!el) return;
-    var items = store.items || [];
+    var items = (draft && draft.items) || [];
     if (!items.length) { el.innerHTML = '<p class="info">No items yet.</p>'; return; }
     var h = '';
     items.forEach(function (it) {
@@ -1714,7 +1716,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var it = itemById(Number(b.getAttribute('data-edit')));
+        var it = ((draft && draft.items) || []).filter(function (x) { return Number(x.id) === Number(b.getAttribute('data-edit')); })[0] || null;
         if (!it) return;
         itemEditId = it.id;
         $('i-name').value = it.name;
@@ -1743,13 +1745,11 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var it = itemById(Number(b.getAttribute('data-del-yes')));
-        if (!it) return;
-        b.disabled = true;
-        rpc('delete_pos_item', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_item_id: it.id })
-          .then(function () { delConfirmId = null; return loadStore(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderItemsList(); var er = $('i-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        var iid = Number(b.getAttribute('data-del-yes'));
+        draft = collectDraft();
+        draft.items = (draft.items || []).filter(function (x) { return Number(x.id) !== iid; });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1760,7 +1760,8 @@
       phone: $('d-phone').value.trim(),
       taxRate: round2(Number($('d-tax').value || 0) / 100),
       receiptMessage: $('d-msg').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      items: (draft.items || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1795,16 +1796,27 @@
     if (!(price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
     var item = { name: name, price: price, stock: stock, category: cat, barcode: barcode, pic: itemPic, is_active: true };
-    if (itemEditId) item.id = itemEditId;
-    rpc('save_pos_item', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_item: item })
-      .then(function () { itemEditId = null; itemPic = ''; return loadStore(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    draft = collectDraft();
+    draft.items = draft.items || [];
+    if (itemEditId) {
+      item.id = itemEditId;
+      draft.items = draft.items.map(function (x) { return Number(x.id) === Number(itemEditId) ? item : x; });
+    } else {
+      item.id = -Date.now();
+      draft.items.push(item);
+    }
+    itemEditId = null;
+    itemPic = '';
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_pos_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        /* Items live in the draft too (submit-for-approval rework):
+           a draft with no item list starts from the live list, so
+           the owner edits from what visitors see now. */
+        if (!Array.isArray(draft.items)) draft.items = JSON.parse(JSON.stringify((store && store.items) || []));
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'pos', p_owner_key: SLUG }).then(function (on) {
