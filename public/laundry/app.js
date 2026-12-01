@@ -869,6 +869,13 @@
     list.sort(function (a, b) { return Number(a.price || 0) - Number(b.price || 0); });
     return list;
   }
+  /* Setup reads the draft services, cheapest first — same order as the
+     public list, but from the draft, not from live. */
+  function sortedDraftServices() {
+    var list = ((draft && draft.services) || []).slice();
+    list.sort(function (a, b) { return Number(a.price || 0) - Number(b.price || 0); });
+    return list;
+  }
   /* One picture shows static, 2+ get ‹ › arrows and a "1 of N" counter,
      none gets a plain grey placeholder block. The arrows keep their
      position per service in slideIdx, so flipping through one service
@@ -1524,13 +1531,9 @@
       '<label>Phone</label><input id="d-phone" type="tel" value="' + esc(draft.phone || '') + '">' +
       '<label>Hours</label><input id="d-hours" type="text" value="' + esc(draft.hours || '') + '">' +
       '<label>About</label><textarea id="d-about">' + esc(draft.about || '') + '</textarea>' +
-      '<div class="row"><button id="d-save">Save draft</button>' +
-      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
-      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
-      '<p class="error" id="d-err" hidden></p>' +
       '</div>' +
       '<div class="card"><h3>Services</h3>' +
-      '<p class="info">Services go live right away — no approval needed.</p>' +
+      '<p class="info">Services are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page.</p>' +
       '<div id="services-list"></div>' +
       '<h3 id="service-form-title">Add a service</h3>' +
       '<label>Name</label><input id="s-name" type="text" placeholder="e.g. Wash &amp; Fold">' +
@@ -1543,7 +1546,14 @@
       '<p class="error" id="s-pics-status" hidden></p>' +
       '<div class="row"><button id="s-save">Save service</button>' +
       '<button id="s-cancel" class="secondary" hidden>Cancel edit</button></div>' +
-      '<p class="error" id="s-err" hidden></p></div>';
+      '<p class="error" id="s-err" hidden></p></div>' +
+      '<div class="card"><h3>Save your changes</h3>' +
+      '<p class="info">This sends the whole page for approval — laundry details and services together.</p>' +
+      '<div class="row"><button id="d-save">Save draft</button>' +
+      '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
+      '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
+      '<p class="error" id="d-err" hidden></p>' +
+      '</div>';
     el.innerHTML = h;
     /* Add-ons section: the ☰ menu, the details panel and the
        active list (see renderAddonsSection). Replaces the old
@@ -1562,7 +1572,7 @@
   function renderServicesList() {
     var el = $('services-list');
     if (!el) return;
-    var services = sortedServices();
+    var services = sortedDraftServices();
     if (!services.length) { el.innerHTML = '<p class="info">No services yet.</p>'; return; }
     var h = '';
     services.forEach(function (s) {
@@ -1575,7 +1585,7 @@
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var s = serviceById(Number(b.getAttribute('data-edit')));
+        var s = ((draft && draft.services) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-edit')); })[0] || null;
         if (!s) return;
         serviceEditId = s.id;
         $('s-name').value = s.name || '';
@@ -1600,13 +1610,12 @@
     });
     el.querySelectorAll('[data-del-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var s = serviceById(Number(b.getAttribute('data-del-yes')));
+        var s = ((draft && draft.services) || []).filter(function (x) { return String(x.id) === String(b.getAttribute('data-del-yes')); })[0] || null;
         if (!s) return;
-        b.disabled = true;
-        rpc('delete_laundry_service', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_service_id: s.id })
-          .then(function () { delConfirmId = null; return loadLaundry(); })
-          .then(function () { renderSetup(); })
-          .catch(function (e) { delConfirmId = null; renderServicesList(); var er = $('s-err'); if (er) { er.hidden = false; er.textContent = 'Error: ' + e.message; } });
+        /* Draft-only: the service leaves the draft; approval removes it live. */
+        draft.services = (draft.services || []).filter(function (x) { return String(x.id) !== String(s.id); });
+        delConfirmId = null;
+        renderSetup();
       });
     });
   }
@@ -1617,7 +1626,8 @@
       phone: $('d-phone').value.trim(),
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
-      icon: draft.icon || ''
+      icon: draft.icon || '',
+      services: (draft.services || []).slice()
     };
   }
   function saveDraft(upload) {
@@ -1754,16 +1764,23 @@
     if (!v.name) { err.hidden = false; err.textContent = 'Service name is required.'; return; }
     if (!(v.price >= 0)) { err.hidden = false; err.textContent = 'Price must be 0 or more.'; return; }
     err.hidden = true;
-    if (serviceEditId) v.id = serviceEditId;
-    rpc('save_laundry_service', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_service: v })
-      .then(function () { serviceEditId = null; return loadLaundry(); })
-      .then(function () { renderSetup(); })
-      .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    /* Draft-only: the service joins the draft; approval makes it live. */
+    if (!draft.services) draft.services = [];
+    if (serviceEditId) {
+      v.id = serviceEditId;
+      draft.services = draft.services.map(function (x) { return String(x.id) === String(serviceEditId) ? v : x; });
+    } else {
+      v.id = -Date.now();
+      draft.services = draft.services.concat([v]);
+    }
+    serviceEditId = null;
+    renderSetup();
   }
   function loadDraft() {
     rpc('get_laundry_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p })
       .then(function (d) {
         draft = d || {};
+        if (!draft.services) draft.services = (laundry && laundry.services ? laundry.services : []).map(function (x) { return JSON.parse(JSON.stringify(x)); });
         draftStatus = 'editing';
         /* Direct Upload switch: see the note by directUploadOn. */
         return rpc('direct_upload_enabled', { p_owner_type: 'laundry', p_owner_key: SLUG }).then(function (on) {
