@@ -649,12 +649,12 @@
       });
     });
   }
-  function notifyEmail(subject, record) {
+  function notifyEmail(subject, table, record) {
     try {
       fetch(SUPABASE_URL + '/functions/v1/send-notification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-        body: JSON.stringify({ subject: subject, table: 'pos_draft', record: record })
+        body: JSON.stringify({ subject: subject, table: table, record: record })
       }).catch(function () {});
     } catch (e) {}
   }
@@ -1113,6 +1113,9 @@
         payment: pay, customer: $('sale-name').value.trim()
       };
       viewReceiptId = null; // the new sale's receipt takes the top spot
+      // Owner email, like the other systems' booking/order emails:
+      // the sale is saved already, so this is best-effort only.
+      notifyEmail('POS sale ' + res.ref + ' — ' + (store.name || SLUG), 'pos_sale', { slug: SLUG, name: $('sale-name').value.trim(), phone: $('sale-phone').value.trim(), ref: res.ref, items: lastReceipt.items, subtotal: res.subtotal, tax: res.tax, total: res.total, change: res.change, payment: pay });
       return loadStore();
     }).then(function () { show('receipts'); })
     .catch(function (e2) {
@@ -1786,7 +1789,7 @@
         return rpc('submit_pos_draft', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p }).then(function () {
           draftStatus = directUploadOn ? 'approved' : 'pending';
           $('d-status').textContent = directUploadOn ? 'Draft status: approved — live right away.' : 'Draft status: pending — waiting for Yently to approve it.';
-          notifyEmail((directUploadOn ? 'POS upload — live right away: ' : 'POS draft for approval: ') + d.name, { slug: SLUG, name: d.name, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
+          notifyEmail((directUploadOn ? 'POS upload — live right away: ' : 'POS draft for approval: ') + d.name, 'pos_draft', { slug: SLUG, name: d.name, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
         });
       })
       .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
