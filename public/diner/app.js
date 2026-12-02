@@ -658,12 +658,12 @@
       });
     });
   }
-  function notifyEmail(subject, record) {
+  function notifyEmail(subject, table, record) {
     try {
       fetch(SUPABASE_URL + '/functions/v1/send-notification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-        body: JSON.stringify({ subject: subject, table: 'diner_draft', record: record })
+        body: JSON.stringify({ subject: subject, table: table, record: record })
       }).catch(function () {});
     } catch (e) {}
   }
@@ -1133,6 +1133,9 @@
       var order = { table: table, items: items, createdAt: new Date().toISOString() };
       rpc('place_diner_order', { p_slug: SLUG, p_order: order, p_epass: empPass }).then(function (id) {
         myOrders.push({ dbId: id, table: table, items: items, createdAt: order.createdAt });
+        // Owner email, like the other systems' booking/order emails:
+        // the order is saved already, so this is best-effort only.
+        notifyEmail('Diner order: Table ' + table + ' — ' + (data.name || SLUG), 'diner_order', { slug: SLUG, restaurant: data.name || SLUG, order_id: id, table: table, items: items, total: items.reduce(function (s, it) { return s + it.price * it.qty; }, 0) });
         saveMyOrders();
         sentNote = 'Sent to the kitchen — Table ' + table + ', total ' + money(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)) + '.';
         cart = {};
@@ -1837,7 +1840,7 @@
       rpc('submit_diner_draft', { p_slug: SLUG, p_username: staffCreds.u, p_password: staffCreds.p, p_draft: d }).then(function () {
         draft = d;
         draftStatus = directUploadOn ? 'approved' : 'pending';
-        notifyEmail((directUploadOn ? 'Diner upload — live right away: ' : 'Diner draft for approval: ') + (d.name || SLUG), { restaurant: d.name || '', slug: SLUG, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
+        notifyEmail((directUploadOn ? 'Diner upload — live right away: ' : 'Diner draft for approval: ') + (d.name || SLUG), 'diner_draft', { restaurant: d.name || '', slug: SLUG, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
         out.innerHTML = '<p class="info">' + (directUploadOn ? 'Uploaded! Your changes are live right away. ✅' : 'Uploaded! Your changes were sent to Yently and are waiting for approval. We will confirm once they are live.') + '</p>';
       }).catch(function (err) {
         out.innerHTML = '<p class="error">Could not upload: ' + esc(err.message) + '</p>';
