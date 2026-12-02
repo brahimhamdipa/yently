@@ -159,6 +159,69 @@ function offlineResponse() {
   })
 }
 
+// Branded page for a deleted clean link: the short link was removed
+// with its shop, so the link itself is gone — plain English, no
+// slugs, system names, folder names or link patterns anywhere.
+const DELETED_LINK_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This link is no longer available — Yently</title>
+<style>
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #111827; background: #f9fafb; }
+header { background: #059669; color: #fff; padding: 18px 20px; font-size: 22px; font-weight: 800; letter-spacing: 1px; }
+main { max-width: 560px; margin: 48px auto; padding: 0 20px; text-align: center; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+p { font-size: 16px; line-height: 1.6; color: #4b5563; margin: 0 0 20px; }
+a { color: #059669; font-weight: 700; }
+a:hover { color: #047857; }
+.rule { width: 64px; height: 4px; background: #f5a623; border-radius: 2px; margin: 0 auto 24px; }
+</style>
+</head>
+<body>
+<header>YENTLY</header>
+<main>
+<div class="rule"></div>
+<h1>This link is no longer available</h1>
+<p>This link has been removed and is no longer available.</p>
+<p><a href="https://yently.com">Back to Yently</a></p>
+</main>
+</body>
+</html>`
+
+function deletedLinkResponse() {
+  return new Response(DELETED_LINK_PAGE, {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  })
+}
+
+// Deleted-clean-link check: a short link whose row was removed with
+// its shop leaves a tombstone in deleted_clean_links. FAILS OPEN —
+// any error returns false and the request proceeds exactly as if the
+// link never existed, so a failing check can never break the site.
+async function isDeletedCleanLink(slug) {
+  try {
+    if (!slug) return false
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/deleted_clean_links?slug=eq.${encodeURIComponent(slug)}&select=slug&limit=1`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+        },
+      },
+    )
+    if (!res.ok) return false
+    const rows = await res.json()
+    if (!Array.isArray(rows)) return false
+    return rows.length > 0
+  } catch (e) {
+    return false
+  }
+}
+
 export default async function middleware(request) {
   try {
     const url = new URL(request.url)
@@ -202,7 +265,13 @@ export default async function middleware(request) {
     )
     if (!res.ok) return next()
     const rows = await res.json()
-    if (!Array.isArray(rows) || rows.length === 0) return next()
+    if (!Array.isArray(rows) || rows.length === 0) {
+      // Deleted clean link: the short link was removed with its shop,
+      // so show the branded "no longer available" page instead of
+      // falling through to the SPA's provider-form lookup.
+      if (await isDeletedCleanLink(slug)) return deletedLinkResponse()
+      return next()
+    }
     const row = rows[0]
     if (!row.system || !row.shop_slug || !isKnownSystem(row.system)) return next()
 
