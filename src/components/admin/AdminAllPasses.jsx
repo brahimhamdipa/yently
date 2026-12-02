@@ -531,6 +531,15 @@ export default function AdminAllPasses() {
       if (SHOP_TABLES.includes(r.table)) {
         await supabase.rpc('set_shop_owner_email', { p_owner_type: r.ownerType, p_owner_key: r.ownerKey, p_email: '' }).then(() => {}, () => {})
       }
+      // A deleted shop must not leave its clean link behind either:
+      // the short link would keep rewriting to a shop that no longer
+      // exists. Best-effort — a link-cleanup failure never blocks the
+      // shop delete. (The database trigger is the backstop, so deletes
+      // from any path cascade too, and it leaves the tombstone the
+      // middleware shows as "no longer available".)
+      if (SHOP_TABLES.includes(r.table)) {
+        await supabase.from('clean_links').delete().eq('system', r.ownerType).eq('shop_slug', r.ownerKey).then(() => {}, () => {})
+      }
       setStatus(`✓ Deleted "${deleteLabel(r)}".`)
       setConfirmDelete(null)
       if (editingKey === r.key) setEditingKey(null)
