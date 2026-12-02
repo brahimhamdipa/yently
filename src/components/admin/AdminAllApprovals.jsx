@@ -90,6 +90,12 @@ export default function AdminAllApprovals() {
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
 
+  // Approve-all state: the batch waiting for its in-page
+  // confirmation (never a browser popup), and any rows that failed.
+  const [confirmApproveAll, setConfirmApproveAll] = useState(false)
+  const [approveAllError, setApproveAllError] = useState('')
+  const [approvingAll, setApprovingAll] = useState(false)
+
   const load = async () => {
     setRows(null)
     setFailed([])
@@ -125,6 +131,33 @@ export default function AdminAllApprovals() {
     } finally {
       setApproving(null)
     }
+  }
+
+  // Approve every draft in the current filtered list, one by one,
+  // through the same per-system approve RPC the Approve button uses.
+  // A row that fails does not stop the rest — failures are collected
+  // and reported at the end, and the list is reloaded once.
+  const doApproveAll = async () => {
+    const batch = filtered.map(r => ({ ...r, key: r.system.table + ':' + r.id }))
+    if (batch.length === 0) return
+    setApprovingAll(true)
+    setApproveAllError('')
+    const failedNames = []
+    let approved = 0
+    for (const r of batch) {
+      const { error } = await supabase.rpc(r.system.rpc, { [r.system.param]: r.id })
+      if (error) failedNames.push(r.name || r.slug)
+      else approved += 1
+    }
+    setConfirmApproveAll(false)
+    if (failedNames.length === 0) {
+      setStatus(`✓ Approved all ${approved} draft${approved === 1 ? '' : 's'} — every shop is live now.`)
+    } else {
+      setStatus(`✓ Approved ${approved} draft${approved === 1 ? '' : 's'} — ${failedNames.length} could not be approved and are still waiting below: ${failedNames.join(', ')}.`)
+      setApproveAllError('Could not approve: ' + failedNames.join(', '))
+    }
+    setApprovingAll(false)
+    await load()
   }
 
   // Discard the pending draft: clear draft_data, back to 'editing'.
@@ -209,6 +242,19 @@ export default function AdminAllApprovals() {
         </div>
       )}
 
+      {confirmApproveAll && (
+        <div className="form-card">
+          <h3>Approve all {filtered.length} draft{filtered.length === 1 ? '' : 's'}?</h3>
+          <p>Approve every draft waiting below{(search.trim() !== '' || systemFilter !== 'all') ? ' matching these filters' : ''} — each one goes live right away.</p>
+          <p className="hint">If any draft fails to approve, the rest still go live, and the ones that failed stay waiting below with their names in the message. This cannot be undone — an approved draft is live.</p>
+          <div className="store-actions">
+            <button type="button" className="btn-primary" onClick={doApproveAll} disabled={approvingAll}>{approvingAll ? 'Approving…' : `Approve all (${filtered.length})`}</button>
+            <button type="button" className="btn-soft" onClick={() => { setConfirmApproveAll(false); setApproveAllError('') }}>Cancel</button>
+          </div>
+          {approveAllError && <p className="hint">{approveAllError}</p>}
+        </div>
+      )}
+
       <div className="form-card">
         <div className="row">
           <input placeholder="Search system, shop, slug, login, note, or what changed..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -231,6 +277,9 @@ export default function AdminAllApprovals() {
         </div>
         <div className="store-actions">
           <button type="button" className="btn-soft" onClick={load}>↻ Refresh</button>
+          {filtered.length > 0 && (
+            <button type="button" className="btn-primary" onClick={() => { setConfirmApproveAll(true); setApproveAllError('') }} disabled={approvingAll}>✓ Approve all ({filtered.length})</button>
+          )}
           {(search.trim() !== '' || systemFilter !== 'all' || sort !== 'newest') && (
             <button type="button" className="btn-soft" onClick={() => { setSearch(''); setSystemFilter('all'); setSort('newest') }}>Clear filters</button>
           )}
@@ -271,7 +320,7 @@ export default function AdminAllApprovals() {
                       <td>{r.note || '—'}</td>
                       <td>
                         <button type="button" className="btn-mini" onClick={() => setExpandedKey(expanded ? null : key)}>{expanded ? 'Hide' : 'View'}</button>{' '}
-                        <button type="button" className="btn-mini" onClick={() => approveRow({ ...r, key })} disabled={approving === key}>Approve</button>{' '}
+                        <button type="button" className="btn-mini" onClick={() => approveRow({ ...r, key })} disabled={approving === key || approvingAll}>Approve</button>{' '}
                         <button type="button" className="btn-mini" onClick={() => { setConfirmDelete({ ...r, key }); setDeleteError('') }}>🗑 Delete</button>
                       </td>
                     </tr>
