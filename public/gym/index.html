@@ -56,6 +56,12 @@
     link.rel = 'stylesheet';
     link.href = base + 'style.css';
     document.head.appendChild(link);
+    /* Barcode scanner library (html5-qrcode, vendored in this folder so
+       the scanner works without a CDN) — loaded before the app so the
+       Check-in scan button can use it. */
+    var scanLib = document.createElement('script');
+    scanLib.src = base + 'html5-qrcode.min.js';
+    document.body.appendChild(scanLib);
     var script = document.createElement('script');
     script.src = base + 'app.js';
     document.body.appendChild(script);

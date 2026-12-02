@@ -585,6 +585,17 @@
   var removeConfirmId = null; // member id awaiting an in-page remove confirmation
   var bookingsErr = ''; // last bookings error, shown inline above the list
   var membersErr = ''; // last members error, shown inline above the list
+  var memberEditId = null; // member id being edited in the Members tab, null = none
+  var membersQuery = ''; // Members search text, kept across the 5s re-renders
+  var membersStatusFilter = ''; // Members status filter: '' = all, 'active', 'pending'
+  var bookingsQuery = ''; // Bookings search text, kept across the 5s re-renders
+  var bookingsStatusFilter = ''; // Bookings status filter: '' = all, else a status
+  var joinPresetPlan = null; // plan id picked with Add on the Classes tab, pre-selected in Join
+  var bookPresetClass = null; // class id picked with Add on the Classes tab, pre-selected in Book
+  var scanner = null; // running Html5Qrcode scanner, if any
+  var lastScanCode = ''; // last scanned member number (repeats within 2s are ignored)
+  var lastScanAt = 0;
+  var scanOverlay = null; // fixed overlay holding the camera view
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -881,6 +892,25 @@
   function draftTrainerById(id) {
     return (draft && draft.trainers || []).filter(function (t) { return String(t.id) === String(id); })[0] || null;
   }
+  function trainerById(id, list) {
+    return (list || (gym && gym.trainers) || []).filter(function (t) { return String(t.id) === String(id); })[0] || null;
+  }
+  /* A class links to its trainer by trainer_id; the name is resolved at
+     render time, so renaming a trainer updates every class card and the
+     Book dropdown at once. The stored trainer string is the fallback
+     for legacy rows and for classes whose trainer was deleted. */
+  function trainerName(c, list) {
+    if (c && c.trainer_id) {
+      var t = trainerById(c.trainer_id, list);
+      if (t) return t.name;
+    }
+    return (c && c.trainer) || '';
+  }
+  /* Ordering is unlocked when the gym has no employee password, or once
+     it has been entered (shared with the Members/Bookings gates). */
+  function addUnlocked() {
+    return !passLocked || empUnlocked;
+  }
   function planName(id) {
     var p = planById(id);
     return p ? p.name : String(id || '');
@@ -913,11 +943,11 @@
     var tabs = document.querySelectorAll('#tabs button');
     tabs.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-view') === view); });
     if (staffTimer) { clearInterval(staffTimer); staffTimer = null; }
-    if (view === 'classes') renderClasses();
-    if (view === 'join') renderJoin();
-    if (view === 'book') renderBook();
-    if (view === 'checkin') renderCheckin();
-    if (view === 'members') { renderMembers(); staffTimer = setInterval(function () { if (currentView === 'members' && empUnlocked) loadMembers(true); }, 5000); }
+    if (view === 'classes') { renderClasses(); refetchThen(renderClasses); }
+    if (view === 'join') { renderJoin(); refetchThen(renderJoin); }
+    if (view === 'book') { renderBook(); refetchThen(renderBook); }
+    if (view === 'checkin') { renderCheckin(); refetchThen(renderCheckin); }
+    if (view === 'members') { renderMembers(); staffTimer = setInterval(function () { if (currentView === 'members' && empUnlocked && !memberEditId) loadMembers(true); }, 5000); }
     if (view === 'bookings') { renderBookings(); staffTimer = setInterval(function () { if (currentView === 'bookings' && empUnlocked) loadBookings(true); }, 5000); }
     if (view === 'setup') renderSetup();
     window.scrollTo(0, 0);
@@ -941,19 +971,34 @@
     document.title = (gym ? gym.name : 'Gym') + ' — Gym';
   }
 
+  /* Refetch the live gym document after the first render, so an
+     approved Setup change (a new plan, a renamed trainer) shows
+     without a page reload. Forms are only re-rendered when the data
+     actually changed, so typing already in progress is never wiped. */
+  function refetchThen(render) {
+    if (!gym) return;
+    var before = JSON.stringify({ p: gym.plans, c: gym.classes, t: gym.trainers });
+    loadGym().then(function () {
+      var after = JSON.stringify({ p: gym.plans, c: gym.classes, t: gym.trainers });
+      if (before !== after) render();
+    }, function () {});
+  }
+
   /* ---------- Classes (public: gym info, plans, schedule, trainers) ---------- */
   function classPriceLabel(c) {
     var p = Number(c.price || 0);
     return p > 0 ? money(p) + ' per class' : 'Included in membership';
   }
   function classCardHtml(c) {
+    var tr = trainerName(c);
     return '<div class="item-card">' +
       '<h3>' + esc(c.name) + '</h3>' +
       '<span class="cat">' + esc(c.day || '') + ' · ' + esc(c.time || '') + '</span>' +
-      (c.trainer ? '<span class="info">Trainer: ' + esc(c.trainer) + '</span>' : '') +
+      (tr ? '<span class="info">Trainer: ' + esc(tr) + '</span>' : '') +
       '<span class="info">Capacity ' + esc(c.capacity != null ? c.capacity : '—') + '</span>' +
       '<span class="price">' + esc(classPriceLabel(c)) + '</span>' +
       (c.description ? '<p class="info">' + esc(c.description) + '</p>' : '') +
+      (addUnlocked() ? '<div class="row"><button class="small" data-add-class="' + esc(c.id) + '">Add</button></div>' : '') +
       '</div>';
   }
   function renderClasses() {
@@ -977,6 +1022,7 @@
           '<span class="price">' + money(p.price) + '</span>' +
           (p.duration ? '<span class="cat">' + esc(p.duration) + '</span>' : '') +
           (p.description ? '<p class="info">' + esc(p.description) + '</p>' : '') +
+          (addUnlocked() ? '<div class="row"><button class="small" data-add-plan="' + esc(p.id) + '">Add</button></div>' : '') +
           '</div>';
       });
       h += '</div>';
@@ -1013,14 +1059,61 @@
       });
       h += '</div>';
     }
-    h += '<div class="card"><p class="info">Want to join? Pick a plan on the <b>Join</b> tab, or book a single class from the <b>Book a class</b> tab. You pay at the gym — nothing is charged online.</p></div>';
+    h += '<div class="card"><p class="info">Want to join? Pick a plan on the <b>Join</b> tab, or book a single class from the <b>Book a class</b> tab. You pay at the gym — nothing is charged online.' + (addUnlocked() ? ' Tap <b>Add</b> on any plan or class to jump straight to the form with it picked.' : '') + '</p></div>';
+    /* Ordering (the Add buttons above) needs the employee password when
+       the gym has one set — the same password that opens Members and
+       Bookings. One unlock opens everything for this visit. */
+    if (passLocked && !empUnlocked) {
+      h += '<div class="card"><h3>Order</h3><p class="info">Enter the employee password to add a plan or book a class.</p>' +
+        '<label>Employee password</label><input id="order-pass" type="password" autocomplete="current-password">' +
+        '<div class="row"><button id="order-go">Order</button></div>' +
+        '<p class="error" id="order-err" hidden></p></div>';
+    } else if (passLocked) {
+      h += '<div class="card"><p class="info">✓ Ordering is unlocked — tap Add on a plan to join with it, or Add on a class to book it.</p></div>';
+    }
     el.innerHTML = h;
+    el.querySelectorAll('[data-add-plan]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        joinPresetPlan = b.getAttribute('data-add-plan');
+        show('join');
+        var sel = $('j-plan');
+        if (sel) sel.value = joinPresetPlan;
+      });
+    });
+    el.querySelectorAll('[data-add-class]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        bookPresetClass = b.getAttribute('data-add-class');
+        show('book');
+        var sel = $('b-class');
+        if (sel) sel.value = bookPresetClass;
+      });
+    });
+    var orderGo = $('order-go');
+    if (orderGo) orderGo.addEventListener('click', function () {
+      var pw = $('order-pass').value;
+      rpc('check_gym_employee_pass', { p_slug: SLUG, p_password: pw }).then(function (ok) {
+        if (!ok) {
+          var e = $('order-err');
+          e.hidden = false;
+          e.textContent = 'Wrong employee password.';
+          return;
+        }
+        empPass = pw;
+        empUnlocked = true;
+        renderClasses();
+      }).catch(function (err) {
+        var e2 = $('order-err');
+        e2.hidden = false;
+        e2.textContent = 'Error: ' + err.message;
+      });
+    });
   }
 
   /* ---------- Join (public form) ---------- */
   function renderJoin() {
     var el = $('view-join');
     if (!gym) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
+    if (passLocked && !empUnlocked) { empGate(el, 'Join', renderJoin); return; }
     var plans = gym.plans || [];
     var h = '<h2>Join — ' + esc(gym.name) + '</h2><div class="card direct-help">' +
       '<span class="field-label">Your name ' + helpHtml('name') + '</span><input id="j-name" type="text" placeholder="Full name">' +
@@ -1032,11 +1125,25 @@
       h += '<option value="' + esc(p.id) + '">' + esc(p.name) + ' — ' + money(p.price) + (p.duration ? ' / ' + esc(p.duration) : '') + '</option>';
     });
     h += '</select>' +
-      '<div class="row"><button id="j-go">Join the gym</button></div>' +
+      '<div class="row"><button id="j-go">Join the gym</button><button id="j-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="j-err" hidden></p>' +
       '<div id="j-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
     wireHelp(el);
+    if (joinPresetPlan) {
+      var preset = $('j-plan');
+      if (preset) preset.value = joinPresetPlan;
+      joinPresetPlan = null;
+    }
+    $('j-clear').addEventListener('click', function () {
+      $('j-name').value = '';
+      $('j-phone').value = '';
+      $('j-email').value = '';
+      var sel = $('j-plan');
+      if (sel) sel.selectedIndex = 0;
+      $('j-err').hidden = true;
+      $('j-out').innerHTML = '';
+    });
     $('j-go').addEventListener('click', function () {
       var err = $('j-err');
       var out = $('j-out');
@@ -1067,23 +1174,39 @@
   function renderBook() {
     var el = $('view-book');
     if (!gym) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
+    if (passLocked && !empUnlocked) { empGate(el, 'Book a class', renderBook); return; }
     var classes = sortedClasses(gym.classes || []);
     var h = '<h2>Book a class — ' + esc(gym.name) + '</h2><div class="card direct-help">' +
       '<span class="field-label">Class ' + helpHtml('cls') + '</span><select id="b-class">';
     if (!classes.length) h += '<option value="">No classes yet</option>';
     classes.forEach(function (c) {
-      h += '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.day || '') + ' ' + esc(c.time || '') + (c.trainer ? ' with ' + esc(c.trainer) : '') + ' — ' + esc(classPriceLabel(c)) + '</option>';
+      h += '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.day || '') + ' ' + esc(c.time || '') + (trainerName(c) ? ' with ' + esc(trainerName(c)) : '') + ' — ' + esc(classPriceLabel(c)) + '</option>';
     });
     h += '</select>' +
       '<span class="field-label">Your name ' + helpHtml('name') + '</span><input id="b-name" type="text" placeholder="Full name">' +
       '<span class="field-label">Phone ' + helpHtml('phone') + '</span><input id="b-phone" type="tel" placeholder="Phone number">' +
       '<span class="field-label">Email (optional) ' + helpHtml('email') + '</span><input id="b-email" type="email" placeholder="Email address">' +
       '<span class="field-label">Note (optional) ' + helpHtml('note') + '</span><textarea id="b-note" placeholder="Anything the gym should know…"></textarea>' +
-      '<div class="row"><button id="b-go">Book this class</button></div>' +
+      '<div class="row"><button id="b-go">Book this class</button><button id="b-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="b-err" hidden></p>' +
       '<div id="b-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
     wireHelp(el);
+    if (bookPresetClass) {
+      var preset = $('b-class');
+      if (preset) preset.value = bookPresetClass;
+      bookPresetClass = null;
+    }
+    $('b-clear').addEventListener('click', function () {
+      var sel = $('b-class');
+      if (sel) sel.selectedIndex = 0;
+      $('b-name').value = '';
+      $('b-phone').value = '';
+      $('b-email').value = '';
+      $('b-note').value = '';
+      $('b-err').hidden = true;
+      $('b-out').innerHTML = '';
+    });
     $('b-go').addEventListener('click', function () {
       var err = $('b-err');
       var out = $('b-out');
@@ -1113,35 +1236,119 @@
     });
   }
 
-  /* ---------- Check-in (public form) ---------- */
+  /* ---------- Check-in (employee password form) ---------- */
   function renderCheckin() {
     var el = $('view-checkin');
     if (!gym) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
+    if (passLocked && !empUnlocked) { empGate(el, 'Check-in', renderCheckin); return; }
     var h = '<h2>Check-in — ' + esc(gym.name) + '</h2><div class="card direct-help">' +
       '<p class="info">Enter your member number or your full name to check in.</p>' +
-      '<span class="field-label">Member number or name ' + helpHtml('memberRef') + '</span><input id="ci-ref" type="text" placeholder="e.g. m-20261114120000 or Alex">' +
-      '<div class="row"><button id="ci-go">Check in</button></div>' +
+      '<span class="field-label">Member number or name ' + helpHtml('memberRef') + '</span><input id="ci-ref" type="text" placeholder="e.g. m-20261114120000 or Alex" autocomplete="off">' +
+      '<div id="ci-suggest"></div>' +
+      '<div class="row"><button id="ci-go">Check in</button><button id="ci-scan" class="secondary">📷 Scan member card</button></div>' +
       '<p class="error" id="ci-err" hidden></p>' +
       '<div id="ci-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
     wireHelp(el);
-    $('ci-go').addEventListener('click', function () {
-      var err = $('ci-err');
-      var out = $('ci-out');
-      var ref = $('ci-ref').value.trim();
-      if (!ref) { err.hidden = false; err.textContent = 'Enter your member number or name.'; return; }
-      err.hidden = true;
-      rpc('checkin_gym_member', { p_slug: SLUG, p_member_ref: ref }).then(function (res) {
-        var d = res || {};
-        out.innerHTML = '<div class="note"><p><b>✓ Welcome back, ' + esc(d.member_name || ref) + '!</b></p>' +
-          '<p>Plan: ' + esc(planName(d.plan)) + '</p>' +
-          '<p>Check-ins today: <b>' + esc(d.checkins_today != null ? d.checkins_today : 1) + '</b></p>' +
-          '<p>Have a great workout.</p></div>';
-      }).catch(function (e) {
-        err.hidden = false;
-        err.textContent = 'Error: ' + e.message;
+    /* Live member search: as you type, members matching the name or
+       member number show below — tap one to fill the field. The list
+       is loaded once the tab is unlocked (see loadMembers). */
+    if (empUnlocked) loadMembers(true);
+    $('ci-go').addEventListener('click', doCheckin);
+    $('ci-scan').addEventListener('click', function () { openScanner(); });
+    var refInput = $('ci-ref');
+    refInput.addEventListener('input', function () {
+      var q = refInput.value.trim().toLowerCase();
+      var box = $('ci-suggest');
+      if (!box) return;
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      var hits = (members || []).filter(function (m) {
+        return String(m.name || '').toLowerCase().indexOf(q) !== -1 || String(m.id || '').toLowerCase().indexOf(q) !== -1;
+      }).slice(0, 6);
+      if (!hits.length) { box.innerHTML = ''; return; }
+      var sh = '';
+      hits.forEach(function (m) {
+        sh += '<div class="row"><button class="small secondary" data-ci-pick="' + esc(m.id) + '">' + esc(m.name) + ' · ' + esc(m.id) + '</button></div>';
+      });
+      box.innerHTML = sh;
+      box.querySelectorAll('[data-ci-pick]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          refInput.value = b.getAttribute('data-ci-pick');
+          box.innerHTML = '';
+          refInput.focus();
+        });
       });
     });
+  }
+  function doCheckin() {
+    var err = $('ci-err');
+    var out = $('ci-out');
+    if (!err || !out) return;
+    var ref = $('ci-ref').value.trim();
+    if (!ref) { err.hidden = false; err.textContent = 'Enter your member number or name.'; return; }
+    err.hidden = true;
+    rpc('checkin_gym_member', { p_slug: SLUG, p_member_ref: ref }).then(function (res) {
+      var d = res || {};
+      out.innerHTML = '<div class="note"><p><b>✓ Welcome back, ' + esc(d.member_name || ref) + '!</b></p>' +
+        '<p>Plan: ' + esc(planName(d.plan)) + '</p>' +
+        '<p>Check-ins today: <b>' + esc(d.checkins_today != null ? d.checkins_today : 1) + '</b></p>' +
+        '<p>Have a great workout.</p></div>';
+    }).catch(function (e) {
+      err.hidden = false;
+      err.textContent = 'Error: ' + e.message;
+    });
+  }
+
+  /* ---------- Member-card scanner (phone camera) ---------- */
+  /* The camera reads the member number off the member card with the
+     phone itself — no extra hardware. A scanned number fills the
+     check-in field and checks the member in right away; repeats
+     within 2 seconds are ignored, so one scan never checks in twice. */
+  function openScanner() {
+    if (typeof window.Html5Qrcode === 'undefined') {
+      var e = $('ci-err');
+      if (e) { e.hidden = false; e.textContent = 'Scanner could not load — check your connection and try again.'; }
+      return;
+    }
+    if (!scanOverlay) {
+      scanOverlay = document.createElement('div');
+      scanOverlay.id = 'scan-overlay';
+      document.body.appendChild(scanOverlay);
+    }
+    scanOverlay.innerHTML = '<div class="scan-overlay"><h3>Scan member card</h3>' +
+      '<div id="gym-scanner"></div>' +
+      '<p class="scan-status" id="scan-status">Point the camera at the member barcode…</p>' +
+      '<button id="scan-close">Close scanner</button></div>';
+    scanOverlay.querySelector('#scan-close').addEventListener('click', closeScanner);
+    scanner = new window.Html5Qrcode('gym-scanner');
+    scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      function (code) { onScan(String(code).trim()); },
+      function () { /* scan errors (no code in frame) are normal — ignore */ }
+    ).catch(function (e) {
+      var st = scanOverlay.querySelector('#scan-status');
+      if (st) st.textContent = 'Could not open the camera: ' + (e && e.message ? e.message : e) + ' — allow camera access and try again.';
+    });
+  }
+  function closeScanner() {
+    if (scanner) {
+      var s = scanner;
+      scanner = null;
+      try { s.stop().then(function () { try { s.clear(); } catch (e) {} }).catch(function () {}); } catch (e) {}
+    }
+    if (scanOverlay) scanOverlay.innerHTML = '';
+  }
+  function onScan(code) {
+    if (!code) return;
+    var now = Date.now();
+    if (code === lastScanCode && now - lastScanAt < 2000) return;
+    lastScanCode = code;
+    lastScanAt = now;
+    var field = $('ci-ref');
+    if (field) field.value = code;
+    closeScanner();
+    doCheckin();
   }
 
   /* ---------- Staff gate (employee password) ---------- */
@@ -1198,7 +1405,13 @@
     var el = $('view-members');
     if (!gym) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Members', renderMembers); return; }
-    el.innerHTML = '<h2>Members — ' + esc(gym.name) + '</h2><p class="info">Members refresh on their own every few seconds.</p><div id="members-list"><p class="info">Loading…</p></div><div class="card"><h3>Recent check-ins</h3><div id="checkins-list"><p class="info">Loading…</p></div></div>';
+    el.innerHTML = '<h2>Members — ' + esc(gym.name) + '</h2><p class="info">Members refresh on their own every few seconds.</p>' +
+      '<div class="card"><div class="row"><input id="m-q" type="text" placeholder="Search name, member number or phone" value="' + esc(membersQuery) + '" style="flex:1" autocomplete="off">' +
+      '<select id="m-filter" style="width:auto"><option value="">All statuses</option><option value="active"' + (membersStatusFilter === 'active' ? ' selected' : '') + '>Active</option><option value="pending"' + (membersStatusFilter === 'pending' ? ' selected' : '') + '>Pending</option></select></div>' +
+      '<p class="info" id="m-count"></p></div>' +
+      '<div id="members-list"><p class="info">Loading…</p></div><div class="card"><h3>Recent check-ins</h3><div id="checkins-list"><p class="info">Loading…</p></div></div>';
+    $('m-q').addEventListener('input', function () { membersQuery = $('m-q').value; renderMembersList(); });
+    $('m-filter').addEventListener('change', function () { membersStatusFilter = $('m-filter').value; renderMembersList(); });
     loadMembers().catch(function (e) {
       var l = $('members-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1209,20 +1422,50 @@
     if (!el) return;
     var h = '';
     if (membersErr) h += '<p class="error">' + esc(membersErr) + '</p>';
+    /* Search + status filter (the controls live in renderMembers, so
+       they survive these re-renders; the query is kept in memory). */
+    var q = (membersQuery || '').trim().toLowerCase();
+    var list = (members || []).filter(function (m) {
+      if (membersStatusFilter && String(m.status || 'pending') !== membersStatusFilter) return false;
+      if (!q) return true;
+      return String(m.name || '').toLowerCase().indexOf(q) !== -1 || String(m.id || '').toLowerCase().indexOf(q) !== -1 || String(m.phone || '').indexOf(q) !== -1;
+    });
+    var countEl = $('m-count');
+    if (countEl) {
+      var active = (members || []).filter(function (m) { return String(m.status || '') === 'active'; }).length;
+      var pending = (members || []).filter(function (m) { return String(m.status || 'pending') === 'pending'; }).length;
+      countEl.textContent = members.length + ' member' + (members.length === 1 ? '' : 's') + ' · ' + active + ' active · ' + pending + ' pending' + (list.length !== members.length ? ' — showing ' + list.length : '');
+    }
     if (!members.length) {
       h += '<div class="card"><p class="info">No members yet.</p></div>';
+    } else if (!list.length) {
+      h += '<div class="card"><p class="info">No members match this search.</p></div>';
     } else {
-      members.forEach(function (m) {
+      list.forEach(function (m) {
         var st = String(m.status || 'pending');
         h += '<div class="card"><h3>' + esc(m.name) + ' ' + statusBadge(st) + '</h3>' +
           '<p class="info">Member ' + esc(m.id) + (m.joined ? ' · joined ' + esc(m.joined) : '') + '</p>' +
           '<p>Plan: ' + esc(planName(m.plan)) +
           (m.phone ? '<br>Phone: ' + esc(m.phone) : '') +
           (m.email ? '<br>Email: ' + esc(m.email) : '') + '</p>';
-        if (st === 'pending') {
-          h += '<div class="row"><button class="small" data-confirm-member="' + esc(m.id) + '">Confirm membership</button></div>';
+        if (memberEditId === m.id) {
+          /* Inline edit: name, phone, email and plan — saved by the
+             update_gym_member RPC (live, no draft involved). */
+          var planOpts = (gym.plans || []).map(function (p) {
+            return '<option value="' + esc(p.id) + '"' + (String(p.id) === String(m.plan) ? ' selected' : '') + '>' + esc(p.name) + ' — ' + money(p.price) + '</option>';
+          }).join('');
+          h += '<label>Name</label><input id="me-name" type="text" value="' + esc(m.name) + '">' +
+            '<label>Phone</label><input id="me-phone" type="tel" value="' + esc(m.phone || '') + '">' +
+            '<label>Email</label><input id="me-email" type="email" value="' + esc(m.email || '') + '">' +
+            '<label>Plan</label><select id="me-plan">' + planOpts + '</select>' +
+            '<div class="row"><button class="small" data-edit-save="' + esc(m.id) + '">Save changes</button><button class="small secondary" data-edit-cancel>Cancel</button></div>' +
+            '<p class="error" id="me-err" hidden></p>';
+        } else {
+          if (st === 'pending') {
+            h += '<div class="row"><button class="small" data-confirm-member="' + esc(m.id) + '">Confirm membership</button></div>';
+          }
+          h += '<div class="row"><button class="small secondary" data-edit-member="' + esc(m.id) + '">Edit</button><button class="small danger" data-remove-member="' + esc(m.id) + '">Remove</button></div>';
         }
-        h += '<div class="row"><button class="small danger" data-remove-member="' + esc(m.id) + '">Remove</button></div>';
         if (removeConfirmId === m.id) {
           h += '<p><b>Remove ' + esc(m.name) + ' from the gym?</b></p><div class="row"><button class="small danger" data-remove-yes="' + esc(m.id) + '">Yes, remove</button><button class="small secondary" data-remove-no="' + esc(m.id) + '">Keep</button></div>';
         }
@@ -1230,6 +1473,28 @@
       });
     }
     el.innerHTML = h;
+    el.querySelectorAll('[data-edit-member]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        memberEditId = btn.getAttribute('data-edit-member');
+        membersErr = '';
+        renderMembersList();
+      });
+    });
+    el.querySelectorAll('[data-edit-cancel]').forEach(function (btn) {
+      btn.addEventListener('click', function () { memberEditId = null; renderMembersList(); });
+    });
+    el.querySelectorAll('[data-edit-save]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-edit-save');
+        var errEl = $('me-err');
+        var name = $('me-name').value.trim();
+        if (!name) { errEl.hidden = false; errEl.textContent = 'Name is required.'; return; }
+        btn.disabled = true;
+        rpc('update_gym_member', { p_slug: SLUG, p_epass: empPass, p_member_id: id, p_name: name, p_phone: $('me-phone').value.trim(), p_email: $('me-email').value.trim(), p_plan: $('me-plan').value })
+          .then(function () { memberEditId = null; membersErr = ''; return loadMembers(); })
+          .catch(function (e) { btn.disabled = false; errEl.hidden = false; errEl.textContent = 'Error: ' + e.message; });
+      });
+    });
     el.querySelectorAll('[data-confirm-member]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-confirm-member');
@@ -1329,7 +1594,13 @@
     var el = $('view-bookings');
     if (!gym) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Bookings', renderBookings); return; }
-    el.innerHTML = '<h2>Bookings — ' + esc(gym.name) + '</h2><p class="info">Bookings refresh on their own every few seconds.</p><div id="bookings-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Bookings — ' + esc(gym.name) + '</h2><p class="info">Bookings refresh on their own every few seconds.</p>' +
+      '<div class="card"><div class="row"><input id="bk-q" type="text" placeholder="Search name, class or booking number" value="' + esc(bookingsQuery) + '" style="flex:1" autocomplete="off">' +
+      '<select id="bk-filter" style="width:auto"><option value="">All statuses</option><option value="pending"' + (bookingsStatusFilter === 'pending' ? ' selected' : '') + '>Pending</option><option value="confirmed"' + (bookingsStatusFilter === 'confirmed' ? ' selected' : '') + '>Confirmed</option><option value="done"' + (bookingsStatusFilter === 'done' ? ' selected' : '') + '>Done</option><option value="cancelled"' + (bookingsStatusFilter === 'cancelled' ? ' selected' : '') + '>Cancelled</option></select></div>' +
+      '<p class="info" id="bk-count"></p></div>' +
+      '<div id="bookings-list"><p class="info">Loading…</p></div>';
+    $('bk-q').addEventListener('input', function () { bookingsQuery = $('bk-q').value; renderBookingsList(); });
+    $('bk-filter').addEventListener('change', function () { bookingsStatusFilter = $('bk-filter').value; renderBookingsList(); });
     loadBookings().catch(function (e) {
       var l = $('bookings-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1350,7 +1621,22 @@
   function renderBookingsList() {
     var el = $('bookings-list');
     if (!el) return;
+    /* Search + status filter (the controls live in renderBookings, so
+       they survive these re-renders; the query is kept in memory). */
+    var q = (bookingsQuery || '').trim().toLowerCase();
+    var list = (bookings || []).filter(function (b) {
+      if (bookingsStatusFilter && String(b.status || 'pending') !== bookingsStatusFilter) return false;
+      if (!q) return true;
+      var d = b.data || {};
+      return refOf(b.id).toLowerCase().indexOf(q) !== -1 || String(d.member_name || '').toLowerCase().indexOf(q) !== -1 || String(d.class_name || '').toLowerCase().indexOf(q) !== -1 || String(d.phone || '').indexOf(q) !== -1;
+    });
+    var countEl = $('bk-count');
+    if (countEl) {
+      var open = (bookings || []).filter(function (b) { return String(b.status || '') === 'pending' || String(b.status || '') === 'confirmed'; }).length;
+      countEl.textContent = bookings.length + ' booking' + (bookings.length === 1 ? '' : 's') + ' · ' + open + ' still open' + (list.length !== bookings.length ? ' — showing ' + list.length : '');
+    }
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No bookings yet.</p></div>'; return; }
+    if (!list.length) { el.innerHTML = '<div class="card"><p class="info">No bookings match this search.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
     var stayingCount = bookings.length - finishedCount;
@@ -1360,7 +1646,7 @@
     } else {
       h += '<div class="row"><button class="small danger" data-clear-bookings>Clear all bookings</button></div>';
     }
-    bookings.forEach(function (b) {
+    list.forEach(function (b) {
       var st = String(b.status || 'pending');
       h += '<div class="card"><h3>Booking ' + esc(refOf(b.id)) + ' ' + statusBadge(st) + '</h3>' +
         '<p class="info">' + esc(fmtDT(b.created_at)) + '</p>' +
@@ -1604,6 +1890,10 @@
       return;
     }
     var dayOpts = DAYS.map(function (d) { return '<option value="' + d + '">' + d + '</option>'; }).join('');
+    /* Classes link to their trainer by id (not by name) — the class
+       form's Trainer field is a dropdown of the draft's trainers, so
+       renaming a trainer later updates every class at once. */
+    var trainerOpts = '<option value="">— No trainer —</option>' + (draft.trainers || []).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.specialty ? ' — ' + esc(t.specialty) : '') + '</option>'; }).join('');
     var h = (shopOff ? SHOP_OFF_SETUP_NOTICE : systemOff ? SYSTEM_OFF_SETUP_NOTICE : '') + '<h2>Setup — ' + esc(gym ? gym.name : 'Gym') + '</h2>' +
       '<div class="card" id="setup-addons">' +
       '<h3>Add-ons</h3>' +
@@ -1652,7 +1942,7 @@
       '<div id="classes-list"></div>' +
       '<h3 id="class-form-title">Add a class</h3>' +
       '<label>Name</label><input id="c-name" type="text" placeholder="e.g. Yoga">' +
-      '<label>Trainer</label><input id="c-trainer" type="text" placeholder="Trainer name">' +
+      '<label>Trainer</label><select id="c-trainer">' + trainerOpts + '</select>' +
       '<label>Day</label><select id="c-day">' + dayOpts + '</select>' +
       '<label>Time</label><input id="c-time" type="time" value="07:00">' +
       '<label>Capacity</label><input id="c-capacity" type="number" min="1" step="1" inputmode="numeric" value="20">' +
@@ -1808,7 +2098,7 @@
     if (!classes.length) { el.innerHTML = '<p class="info">No classes yet.</p>'; return; }
     var h = '';
     classes.forEach(function (c) {
-      h += '<div class="cart-line"><div><b>' + esc(c.name) + '</b><br><span class="info">' + esc(c.day || '') + ' ' + esc(c.time || '') + (c.trainer ? ' · ' + esc(c.trainer) : '') + ' · Capacity ' + esc(c.capacity != null ? c.capacity : '—') + ' · ' + esc(classPriceLabel(c)) + '</span></div>' +
+      h += '<div class="cart-line"><div><b>' + esc(c.name) + '</b><br><span class="info">' + esc(c.day || '') + ' ' + esc(c.time || '') + (trainerName(c, draft.trainers) ? ' · ' + esc(trainerName(c, draft.trainers)) : '') + ' · Capacity ' + esc(c.capacity != null ? c.capacity : '—') + ' · ' + esc(classPriceLabel(c)) + '</span></div>' +
         '<div class="row"><button class="small secondary" data-edit-class="' + esc(c.id) + '">Edit</button>' +
         (classDelId === c.id
           ? '<span><b>Delete "' + esc(c.name) + '"?</b> <button class="small danger" data-del-class-yes="' + esc(c.id) + '">Yes, delete</button> <button class="small secondary" data-del-class-no="' + esc(c.id) + '">Keep it</button></span>'
@@ -1821,7 +2111,14 @@
         if (!c) return;
         classEditId = c.id;
         $('c-name').value = c.name || '';
-        $('c-trainer').value = c.trainer || '';
+        /* Prefill the trainer dropdown from the class's trainer_id;
+           a legacy class with only a stored name matches by name. */
+        var tid = c.trainer_id || '';
+        if (!tid && c.trainer) {
+          var mt = (draft.trainers || []).filter(function (t) { return t.name === c.trainer; })[0];
+          if (mt) tid = mt.id;
+        }
+        $('c-trainer').value = tid;
         $('c-day').value = c.day || 'Monday';
         $('c-time').value = c.time || '07:00';
         $('c-capacity').value = c.capacity == null ? '' : c.capacity;
@@ -1853,9 +2150,12 @@
   function collectClass() {
     var price = $('c-price').value.trim();
     var cap = $('c-capacity').value.trim();
+    var tid = $('c-trainer').value;
+    var tr = tid ? draftTrainerById(tid) : null;
     return {
       name: $('c-name').value.trim(),
-      trainer: $('c-trainer').value.trim(),
+      trainer_id: tid || '',
+      trainer: tr ? tr.name : '',
       day: $('c-day').value,
       time: $('c-time').value,
       capacity: cap === '' ? 0 : Number(cap),
@@ -1986,6 +2286,16 @@
        Members are NOT edited in Setup — they are operational (join /
        confirm / remove write live data directly) — but they are carried
        through from the loaded draft so saving a draft never wipes them. */
+    /* Backfill trainer_id on legacy classes whose trainer was stored as
+       a name only, so a rename after this save still follows the
+       trainer. Rows whose name no longer matches any trainer keep
+       their stored string (the render fallback). */
+    (draft.classes || []).forEach(function (c) {
+      if (!c.trainer_id && c.trainer) {
+        var mt = (draft.trainers || []).filter(function (t) { return t.name === c.trainer; })[0];
+        if (mt) c.trainer_id = mt.id;
+      }
+    });
     return {
       name: $('d-name').value.trim(),
       address: $('d-address').value.trim(),
