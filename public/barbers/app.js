@@ -640,12 +640,12 @@
       });
     });
   }
-  function notifyEmail(subject, record) {
+  function notifyEmail(subject, table, record) {
     try {
       fetch(SUPABASE_URL + '/functions/v1/send-notification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-        body: JSON.stringify({ subject: subject, table: 'barbershop_draft', record: record })
+        body: JSON.stringify({ subject: subject, table: table, record: record })
       }).catch(function () {});
     } catch (e) {}
   }
@@ -951,6 +951,9 @@
       };
       out.innerHTML = '<p class="info">Booking…</p>';
       rpc('place_barbershop_booking', { p_slug: SLUG, p_booking: booking }).then(function (id) {
+        // Owner email, like the other systems' booking/order emails:
+        // the booking is saved already, so this is best-effort only.
+        notifyEmail('Barber booking: ' + s.name + ' — ' + name, 'barbershop_booking', { slug: SLUG, booking_id: id, name: booking.name, phone: booking.phone, email: booking.email, service: booking.service, price: booking.price, duration: booking.duration, date: booking.date, time: booking.time, note: booking.note });
         out.innerHTML = '<div class="note">✓ Booked — booking #' + id + ': ' + esc(s.name) +
           ' on ' + esc(date) + ' at ' + esc(time) + ' for ' + esc(name) +
           '. Show your name at the shop when you arrive.</div>';
@@ -1470,7 +1473,7 @@
       rpc('submit_barbershop_draft', { p_slug: SLUG, p_username: staffCreds.u, p_password: staffCreds.p, p_draft: d }).then(function () {
         draft = d;
         draftStatus = directUploadOn ? 'approved' : 'pending';
-        notifyEmail((directUploadOn ? 'Barbershop upload — live right away: ' : 'Barbershop draft for approval: ') + (d.name || SLUG), { shop: d.name || '', slug: SLUG, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
+        notifyEmail((directUploadOn ? 'Barbershop upload — live right away: ' : 'Barbershop draft for approval: ') + (d.name || SLUG), 'barbershop_draft', { shop: d.name || '', slug: SLUG, status: directUploadOn ? 'Live right away — no approval needed' : undefined });
         out.innerHTML = '<p class="info">' + (directUploadOn ? 'Uploaded! Your changes are live right away. ✅' : 'Uploaded! Your changes were sent to Yently and are waiting for approval. We will confirm once they are live.') + '</p>';
       }).catch(function (err) {
         out.innerHTML = '<p class="error">Could not upload: ' + esc(err.message) + '</p>';
