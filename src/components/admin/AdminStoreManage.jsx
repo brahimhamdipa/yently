@@ -184,6 +184,33 @@ const TRIAL_SYSTEMS = {
   laundry_shops: 'laundry',
   gym_shops: 'gym',
 }
+// Demo shop slug per shop table — a new shop starts with its demo's
+// content (menu, items, vehicles, words...). The system key comes from
+// TRIAL_SYSTEMS for the 12 business systems and from kidsSubjectOf
+// ('kids-' + subject) for the 9 Kids schools.
+const SEED_DEMO = {
+  diner_restaurants: 'demo-restaurant',
+  barbershop_shops: 'demo-barber',
+  pos_stores: 'demo-pos',
+  dealer_shops: 'demo-dealer',
+  employee_shops: 'demo-employee',
+  bodyshop_shops: 'demo-bodyshop',
+  houses_shops: 'demo-houses',
+  doctor_shops: 'demo-doctor',
+  holiday_shops: 'demo-holiday',
+  rentals_shops: 'demo-rental',
+  laundry_shops: 'demo-laundry',
+  gym_shops: 'demo-gym',
+  kids_math_shops: 'demo-math',
+  kids_english_shops: 'demo-english',
+  kids_arabic_shops: 'demo-arabic',
+  kids_french_shops: 'demo-french',
+  kids_spanish_shops: 'demo-spanish',
+  kids_science_shops: 'demo-science',
+  kids_geography_shops: 'demo-geography',
+  kids_coding_shops: 'demo-coding',
+  kids_reading_shops: 'demo-reading',
+}
 // Inquiries / bookings / check-ins placed by visitors on the shop
 // pages (view + delete only, no editing).
 const NEW_RECORD_TABLES = ['houses_inquiries', 'doctor_appointments', 'holiday_bookings', 'rentals_bookings', 'laundry_orders', 'gym_bookings', 'gym_checkins']
@@ -1126,6 +1153,19 @@ export default function AdminStoreManage({ table: tableProp, onTableChange }) {
         ? ` Direct Upload trial was not started (${trialErr.message}).`
         : ' Direct Upload is on free for the first month.'
     }
+    // Seed the new shop with its demo's content. Insert only — editing
+    // an existing shop never re-seeds it. Best effort: a failure leaves
+    // the shop saved and says so in the status line.
+    let seedNote = ''
+    if (!id && SEED_DEMO[table]) {
+      const seedKey = TRIAL_SYSTEMS[table] || (kidsSubjectOf(table) ? 'kids-' + kidsSubjectOf(table) : null)
+      if (seedKey) {
+        const { error: seedErr } = await supabase.rpc('seed_shop_from_demo', { p_system: seedKey, p_demo_slug: SEED_DEMO[table], p_new_slug: fields.slug, p_new_name: fields.name })
+        seedNote = seedErr
+          ? ` Demo content was not copied (${seedErr.message}).`
+          : ' Demo content copied in — edit it in Setup.'
+      }
+    }
     // Saving an upload form creates its folder for real in the picture
     // storage (an empty marker file), so the customer can upload into
     // it right away. Best effort: a storage failure leaves the form
@@ -1138,7 +1178,7 @@ export default function AdminStoreManage({ table: tableProp, onTableChange }) {
         if (folderErr) folderNote = ` The folder "${folder}" could not be created (${folderErr.message}) — the form is saved; save it again to retry.`
       }
     }
-    setStatus(`✓ Saved "${rowLabel(draft)}".${folderNote}${trialNote}`)
+    setStatus(`✓ Saved "${rowLabel(draft)}".${folderNote}${trialNote}${seedNote}`)
     setDraft(blankDraft(table))
     reload()
   }

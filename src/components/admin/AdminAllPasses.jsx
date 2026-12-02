@@ -113,6 +113,33 @@ const SHOP_OWNER_TYPE = {
   kids_reading_shops: 'kids-reading',
 }
 
+// Demo shop slug per shop table — a new shop starts with its demo's
+// content (menu, items, vehicles, words...). Diner, barber and rental
+// slugs are irregular; kids derive from the subject.
+const DEMO_SLUG = {
+  diner_restaurants: 'demo-restaurant',
+  barbershop_shops: 'demo-barber',
+  pos_stores: 'demo-pos',
+  dealer_shops: 'demo-dealer',
+  employee_shops: 'demo-employee',
+  bodyshop_shops: 'demo-bodyshop',
+  houses_shops: 'demo-houses',
+  doctor_shops: 'demo-doctor',
+  holiday_shops: 'demo-holiday',
+  rentals_shops: 'demo-rental',
+  laundry_shops: 'demo-laundry',
+  gym_shops: 'demo-gym',
+  kids_math_shops: 'demo-math',
+  kids_english_shops: 'demo-english',
+  kids_arabic_shops: 'demo-arabic',
+  kids_french_shops: 'demo-french',
+  kids_spanish_shops: 'demo-spanish',
+  kids_science_shops: 'demo-science',
+  kids_geography_shops: 'demo-geography',
+  kids_coding_shops: 'demo-coding',
+  kids_reading_shops: 'demo-reading',
+}
+
 // Approve RPCs, copied exactly from AdminStoreManage: diner takes
 // p_restaurant_id, POS takes p_store_id, the other four — and all
 // nine Kids subjects — take p_shop_id.
@@ -658,13 +685,23 @@ export default function AdminAllPasses() {
             ? ` Direct Upload trial was not started (${trialErr.message}).`
             : ' Direct Upload is on free for the first month.'
         }
+        // Seed the new shop with its demo's content (menu, items,
+        // vehicles, words...). Best effort — a failure leaves the pass
+        // added and says so in the status line.
+        let seedNote = ''
+        if (DEMO_SLUG[system]) {
+          const { error: seedErr } = await supabase.rpc('seed_shop_from_demo', { p_system: SHOP_OWNER_TYPE[system], p_demo_slug: DEMO_SLUG[system], p_new_slug: slug, p_new_name: c.name.trim() })
+          seedNote = seedErr
+            ? ` Demo content was not copied (${seedErr.message}).`
+            : ' Demo content copied in — edit it in Setup.'
+        }
         // Owner email for the new shop (Pass Recovery linkage),
         // through its own RPC — a failure leaves the pass added
         // and says so in the status line.
         if (c.ownerEmail && c.ownerEmail.trim()) {
           const { error: emailErr } = await supabase.rpc('set_shop_owner_email', { p_owner_type: SHOP_OWNER_TYPE[system], p_owner_key: slug, p_email: c.ownerEmail.trim() })
           if (emailErr) {
-            setStatus(`✓ Pass added, but the owner email was not saved (${emailErr.message}) — set it from the row below.${trialNote}`)
+            setStatus(`✓ Pass added, but the owner email was not saved (${emailErr.message}) — set it from the row below.${trialNote}${seedNote}`)
             setCreate(blankCreate(system))
             await load(true)
             return
@@ -741,7 +778,7 @@ export default function AdminAllPasses() {
         const { error } = await supabase.from('folder_passes').upsert({ folder, username: c.username.trim(), password: c.password, note: (c.note || '').trim() }, { onConflict: 'folder' })
         if (error) { setCreateError('Cannot add: ' + error.message); return }
       }
-      setStatus('✓ Pass added.' + trialNote)
+      setStatus('✓ Pass added.' + trialNote + seedNote)
       setCreate(blankCreate(system))
       await load(true)
     } catch (err) {
