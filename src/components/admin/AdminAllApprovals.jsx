@@ -28,6 +28,14 @@ import DraftView, { summarizeDraft } from './DraftView'
 //     was already approved or re-saved cannot be discarded by
 //     accident.
 //
+// Approving or discarding a draft also emails the shop owner
+// (when an owner email is linked in shop_owner_emails) through the
+// same send-notification function the order emails use — approve
+// says the changes are live, discard says they were not approved
+// (with the admin's reason when one is given). Best effort: the
+// approval/discard has already happened, so a failed email never
+// blocks it — the status line just says so.
+//
 // The page reads the shop tables live on every load, so a new pending
 // draft appears here on its own. A completely NEW system needs one
 // more entry in SYSTEMS below (table, label, link, approve RPC).
@@ -69,6 +77,17 @@ const SYSTEMS = [
 
 const SYSTEM_BY_TABLE = Object.fromEntries(SYSTEMS.map(s => [s.table, s]))
 
+// shop_owner_emails owner_type for a shop table — the same keys as
+// SHOP_OWNER_TYPE in AdminAllPasses (diner, pos, barbers, ...,
+// kids-<subject>).
+const ownerTypeFor = (table) => {
+  if (table === 'diner_restaurants') return 'diner'
+  if (table === 'barbershop_shops') return 'barbers'
+  if (table === 'pos_stores') return 'pos'
+  if (table.startsWith('kids_')) return 'kids-' + table.slice(5, -6)
+  return table.replace('_shops', '')
+}
+
 const rowTime = (r) => {
   const t = r.created_at ? new Date(r.created_at).getTime() : NaN
   return Number.isNaN(t) ? -Infinity : t
@@ -89,6 +108,12 @@ export default function AdminAllApprovals() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  // Optional reason for the discard, sent to the owner in the email.
+  const [discardReason, setDiscardReason] = useState('')
+
+  // Owner emails, keyed owner_type|owner_key — read from
+  // shop_owner_emails the same way All Passes reads them.
+  const [ownerEmailByKey, setOwnerEmailByKey] = useState({})
 
   // Approve-all state: the batch waiting for its in-page
   // confirmation (never a browser popup), and any rows that failed.
@@ -113,9 +138,57 @@ export default function AdminAllApprovals() {
     const lists = await Promise.all(SYSTEMS.map(grab))
     setRows(lists.flat())
     setFailed(failedTables)
+    const { data: ownerEmailRows } = await supabase.from('shop_owner_emails').select('owner_type, owner_key, owner_email')
+    const ownerMap = {}
+    for (const r of ownerEmailRows || []) {
+      if (r.owner_type && r.owner_key) ownerMap[r.owner_type + '|' + r.owner_key] = r.owner_email || ''
+    }
+    setOwnerEmailByKey(ownerMap)
   }
 
   useEffect(() => { load() }, [])
+
+  // Email the shop owner after an approval or a discard, through
+  // the same send-notification function the order emails use.
+  // Best effort: the approval/discard has already happened, so a
+  // failed email never blocks it — returns 'sent', 'failed', or
+  // 'no-email' and the caller reports it in the status line.
+  const notifyOwner = async (r, kind, reason) => {
+    const to = ownerEmailByKey[ownerTypeFor(r.system.table) + '|' + r.slug] || ''
+    if (!to) return 'no-email'
+    const page = 'https://yently.com' + r.system.link + r.slug
+    const approved = kind === 'approved'
+    try {
+      const { error } = await supabase.functions.invoke('send-notification', {
+        body: {
+          to,
+          subject: approved
+            ? `Your ${r.system.label} changes are live — ${r.name}`
+            : `Your ${r.system.label} changes were not approved — ${r.name}`,
+          table: approved ? 'draft_approved' : 'draft_discarded',
+          record: {
+            name: r.name || '',
+            system: r.system.label,
+            page,
+            message: approved
+              ? `Your changes were approved and are now live on your ${r.system.label} page.`
+              : `Your changes were not approved, so your ${r.system.label} page stays exactly as it is. You can change them in Setup and upload a new draft any time.`,
+            ...(reason ? { note: reason } : {}),
+          },
+        },
+      })
+      return error ? 'failed' : 'sent'
+    } catch (e) {
+      return 'failed'
+    }
+  }
+
+  // Short status tail for an owner-email result. `kept` is what
+  // still stands despite a failed email, in the admin's words.
+  const emailNote = (result, kept) =>
+    result === 'sent' ? ' Owner emailed.'
+    : result === 'no-email' ? ' No owner email on file — no email sent.'
+    : ` Owner email failed to send — ${kept}`
 
   // One tap makes a pending draft live, through the same approve RPC
   // All Passes uses for that system.
@@ -124,7 +197,8 @@ export default function AdminAllApprovals() {
     try {
       const { error } = await supabase.rpc(r.system.rpc, { [r.system.param]: r.id })
       if (error) { setStatus('Cannot approve: ' + error.message); return }
-      setStatus(`✓ Draft approved — ${r.name} is live now.`)
+      const emailResult = await notifyOwner(r, 'approved')
+      setStatus(`✓ Draft approved — ${r.name} is live now.${emailNote(emailResult, 'the approval still went through.')}`)
       await load()
     } catch (err) {
       setStatus('Cannot approve: ' + err.message)
@@ -144,16 +218,30 @@ export default function AdminAllApprovals() {
     setApproveAllError('')
     const failedNames = []
     let approved = 0
+    let emailed = 0
+    let noEmail = 0
+    let emailFailed = 0
     for (const r of batch) {
       const { error } = await supabase.rpc(r.system.rpc, { [r.system.param]: r.id })
       if (error) failedNames.push(r.name || r.slug)
-      else approved += 1
+      else {
+        approved += 1
+        const emailResult = await notifyOwner(r, 'approved')
+        if (emailResult === 'sent') emailed += 1
+        else if (emailResult === 'no-email') noEmail += 1
+        else emailFailed += 1
+      }
     }
     setConfirmApproveAll(false)
+    const emailSummary = [
+      emailed > 0 ? `${emailed} owner${emailed === 1 ? '' : 's'} emailed` : '',
+      noEmail > 0 ? `${noEmail} had no owner email on file` : '',
+      emailFailed > 0 ? `${emailFailed} email${emailFailed === 1 ? '' : 's'} failed to send` : '',
+    ].filter(Boolean).join('; ')
     if (failedNames.length === 0) {
-      setStatus(`✓ Approved all ${approved} draft${approved === 1 ? '' : 's'} — every shop is live now.`)
+      setStatus(`✓ Approved all ${approved} draft${approved === 1 ? '' : 's'} — every shop is live now.${emailSummary ? ' ' + emailSummary + '.' : ''}`)
     } else {
-      setStatus(`✓ Approved ${approved} draft${approved === 1 ? '' : 's'} — ${failedNames.length} could not be approved and are still waiting below: ${failedNames.join(', ')}.`)
+      setStatus(`✓ Approved ${approved} draft${approved === 1 ? '' : 's'} — ${failedNames.length} could not be approved and are still waiting below: ${failedNames.join(', ')}.${emailSummary ? ' ' + emailSummary + '.' : ''}`)
       setApproveAllError('Could not approve: ' + failedNames.join(', '))
     }
     setApprovingAll(false)
@@ -182,8 +270,10 @@ export default function AdminAllApprovals() {
         await load()
         return
       }
-      setStatus(`✓ Draft discarded — ${r.name} stays live as it is. The owner can upload a new draft any time.`)
+      const emailResult = await notifyOwner(r, 'discarded', discardReason.trim())
+      setStatus(`✓ Draft discarded — ${r.name} stays live as it is. The owner can upload a new draft any time.${emailNote(emailResult, 'the draft is still discarded.')}`)
       setConfirmDelete(null)
+      setDiscardReason('')
       await load()
     } catch (err) {
       setDeleteError('Cannot discard the draft: ' + err.message)
@@ -221,7 +311,7 @@ export default function AdminAllApprovals() {
     <div>
       <div className="hero-card">
         <h2>✅ All Approvals {summary.total > 0 && `(${summary.total})`}</h2>
-        <p>Every customer draft waiting for approval, from all 21 systems — 12 business systems and 9 Yently Kids subjects. View shows exactly what the draft would put live, Approve makes it live, and Delete discards the draft only — the shop stays live as it is, and the owner can upload a new draft any time. The shop's created date is shown; the draft itself carries no submission date, so the wait time is not shown.</p>
+        <p>Every customer draft waiting for approval, from all 21 systems — 12 business systems and 9 Yently Kids subjects. View shows exactly what the draft would put live, Approve makes it live, and Delete discards the draft only — the shop stays live as it is, and the owner can upload a new draft any time. The shop owner is emailed when a draft is approved or discarded (when an owner email is linked). The shop's created date is shown; the draft itself carries no submission date, so the wait time is not shown.</p>
       </div>
 
       {status && <p>{status}</p>}
@@ -234,9 +324,10 @@ export default function AdminAllApprovals() {
           <h3>Discard this draft?</h3>
           <p>Discard the pending draft for “{confirmDelete.name}” ({confirmDelete.system.label})?</p>
           <p className="hint">Only the draft is discarded — the shop stays live exactly as it is, and the owner can upload a new draft any time. This cannot be undone.</p>
+          <input type="text" placeholder="Reason for the owner (optional — sent in the email)" value={discardReason} onChange={e => setDiscardReason(e.target.value)} style={{ width: '100%', padding: '6px 8px', fontSize: 13.5, marginTop: 8 }} />
           <div className="store-actions">
             <button type="button" className="btn-primary" onClick={doDelete} disabled={deleting}>Discard draft</button>
-            <button type="button" className="btn-soft" onClick={() => { setConfirmDelete(null); setDeleteError('') }}>Cancel</button>
+            <button type="button" className="btn-soft" onClick={() => { setConfirmDelete(null); setDeleteError(''); setDiscardReason('') }}>Cancel</button>
           </div>
           {deleteError && <p className="hint">{deleteError}</p>}
         </div>
@@ -321,7 +412,7 @@ export default function AdminAllApprovals() {
                       <td>
                         <button type="button" className="btn-mini" onClick={() => setExpandedKey(expanded ? null : key)}>{expanded ? 'Hide' : 'View'}</button>{' '}
                         <button type="button" className="btn-mini" onClick={() => approveRow({ ...r, key })} disabled={approving === key || approvingAll}>Approve</button>{' '}
-                        <button type="button" className="btn-mini" onClick={() => { setConfirmDelete({ ...r, key }); setDeleteError('') }}>🗑 Delete</button>
+                        <button type="button" className="btn-mini" onClick={() => { setConfirmDelete({ ...r, key }); setDeleteError(''); setDiscardReason('') }}>🗑 Delete</button>
                       </td>
                     </tr>
                     {expanded && (
