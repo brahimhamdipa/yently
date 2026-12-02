@@ -666,6 +666,7 @@ export default function AdminAllPasses() {
     try {
       const c = create
       let trialNote = ''
+      let seedNote = ''
       if (SHOP_TABLES.includes(system)) {
         const slug = slugify(c.slug)
         if (!slug) { setCreateError('The slug has to contain a letter or number.'); return }
@@ -688,7 +689,6 @@ export default function AdminAllPasses() {
         // Seed the new shop with its demo's content (menu, items,
         // vehicles, words...). Best effort — a failure leaves the pass
         // added and says so in the status line.
-        let seedNote = ''
         if (DEMO_SLUG[system]) {
           const { error: seedErr } = await supabase.rpc('seed_shop_from_demo', { p_system: SHOP_OWNER_TYPE[system], p_demo_slug: DEMO_SLUG[system], p_new_slug: slug, p_new_name: c.name.trim() })
           seedNote = seedErr
