@@ -583,6 +583,11 @@
   var voidErr = ''; // last void error, shown inline above the sales list
   var delSaleId = null; // sale id awaiting an in-page delete confirmation (Receipts)
   var clearSalesConfirm = false; // true while the clear-all-receipts confirm is showing
+  var receiptPassSet = false; // true when the owner set a receipt password (loaded at boot)
+  var receiptPass = null; // receipt password in memory only, for this page session — like empPass
+  var receiptUnlocked = false; // true for this page session once the receipt password is entered
+  var receiptPassPending = null; // { kind: 'delete', id } or { kind: 'clear' } waiting on the password
+  var receiptPassErr = ''; // wrong-password message shown on the Receipts tab
   var viewReceiptId = null; // sale id whose saved receipt is shown at the top (Receipts); null = show lastReceipt
   var delConfirmId = null; // item id awaiting an in-page delete confirmation
   var shopQuery = ''; // current Shop search text, kept across re-renders
@@ -1216,6 +1221,12 @@
     if (!sales.length) { el.innerHTML = '<div class="card"><p class="info">No sales yet.</p></div>'; return; }
     var h = '';
     if (voidErr) h += '<p class="error">' + esc(voidErr) + '</p>';
+    if (receiptPassPending) {
+      h += '<div class="card"><p><b>Enter the receipt password to ' + (receiptPassPending.kind === 'clear' ? 'clear all receipts' : 'delete this receipt') + '.</b></p>' +
+        (receiptPassErr ? '<p class="error">' + esc(receiptPassErr) + '</p>' : '') +
+        '<label>Receipt password</label><input id="receipt-pass" type="password" autocomplete="current-password">' +
+        '<div class="row" style="margin-top:10px"><button class="small danger" data-receipt-pass-ok>Confirm</button> <button class="small secondary" data-receipt-pass-cancel>Cancel</button></div></div>';
+    }
     /* Clear all: two-step confirm, same pattern as Void below. */
     if (clearSalesConfirm) {
       h += '<p><b>Clear all receipts? This deletes every receipt for this store and cannot be undone.</b></p><div class="row"><button class="small danger" data-clear-yes>Yes, clear all</button><button class="small secondary" data-clear-no>Keep them</button></div>';
@@ -1273,7 +1284,9 @@
     });
     el.querySelectorAll('[data-del]').forEach(function (b) {
       b.addEventListener('click', function () {
-        delSaleId = Number(b.getAttribute('data-del'));
+        var id = Number(b.getAttribute('data-del'));
+        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'delete', id: id }; receiptPassErr = ''; renderReceiptsList(); return; }
+        delSaleId = id;
         voidErr = '';
         renderReceiptsList();
       });
@@ -1285,13 +1298,14 @@
       b.addEventListener('click', function () {
         var id = Number(b.getAttribute('data-del-yes'));
         b.disabled = true;
-        rpc('delete_pos_sale', { p_slug: SLUG, p_epass: empPass, p_sale_id: id })
+        rpc('delete_pos_receipt', { p_slug: SLUG, p_epass: empPass, p_sale_id: id, p_receipt_pass: receiptPass })
           .then(function () { if (viewReceiptId === id) { viewReceiptId = null; renderTopReceipt(); } delSaleId = null; voidErr = ''; return loadSales(); })
           .catch(function (e) { delSaleId = null; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
     el.querySelectorAll('[data-clear]').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'clear' }; receiptPassErr = ''; renderReceiptsList(); return; }
         clearSalesConfirm = true;
         renderReceiptsList();
       });
@@ -1302,11 +1316,28 @@
     el.querySelectorAll('[data-clear-yes]').forEach(function (b) {
       b.addEventListener('click', function () {
         b.disabled = true;
-        rpc('clear_pos_sales', { p_slug: SLUG, p_epass: empPass })
+        rpc('clear_pos_receipts', { p_slug: SLUG, p_epass: empPass, p_receipt_pass: receiptPass })
           .then(function () { clearSalesConfirm = false; voidErr = ''; viewReceiptId = null; renderTopReceipt(); return loadSales(); })
           .catch(function (e) { clearSalesConfirm = false; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
+    var rpOk = el.querySelector('[data-receipt-pass-ok]');
+    if (rpOk) rpOk.addEventListener('click', function () {
+      var pw = ($('receipt-pass') || {}).value || '';
+      rpc('check_pos_receipt_pass', { p_slug: SLUG, p_pass: pw }).then(function (ok) {
+        if (!ok) { receiptPassErr = 'Wrong receipt password.'; renderReceiptsList(); return; }
+        receiptPass = pw;
+        receiptUnlocked = true;
+        var pending = receiptPassPending;
+        receiptPassPending = null;
+        receiptPassErr = '';
+        if (pending && pending.kind === 'clear') { clearSalesConfirm = true; }
+        else if (pending && pending.kind === 'delete') { delSaleId = pending.id; }
+        renderReceiptsList();
+      }).catch(function (e) { receiptPassErr = 'Error: ' + e.message; renderReceiptsList(); });
+    });
+    var rpCancel = el.querySelector('[data-receipt-pass-cancel]');
+    if (rpCancel) rpCancel.addEventListener('click', function () { receiptPassPending = null; receiptPassErr = ''; renderReceiptsList(); });
   }
   /* ---------- Receipt printing: a clean 80mm supermarket-style receipt ----------
      The receipt is built from the sale data — never a copy of the on-screen
@@ -1635,6 +1666,11 @@
       '<label>Tax rate (%)</label><input id="d-tax" type="number" min="0" max="30" step="0.1" value="' + (Number(draft.taxRate || 0.08) * 100) + '">' +
       '<label>Receipt message</label><input id="d-msg" type="text" value="' + esc(draft.receiptMessage || '') + '">' +
       '</div>' +
+      '<div class="card"><h3>Receipt password</h3>' +
+      '<p class="info">' + (receiptPassSet ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.') + '</p>' +
+      '<label>Receipt password</label><input id="d-receipt-pass" type="password" autocomplete="new-password" placeholder="Leave empty to remove it">' +
+      '<div class="row" style="margin-top:10px"><button id="d-receipt-pass-save" class="secondary">Save receipt password</button></div>' +
+      '<p class="info" id="d-receipt-pass-out"></p></div>' +
       '<div class="card"><h3>Items</h3>' +
       '<p class="info">Items are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page. Stock still drops by itself with every sale.</p>' +
       '<div id="items-list"></div>' +
@@ -1669,6 +1705,23 @@
     renderItemsList();
     $('d-save').addEventListener('click', function () { saveDraft(false); });
     $('d-upload').addEventListener('click', function () { saveDraft(true); });
+    /* Receipt password: saved on its own — it is not part of the
+       items draft. Empty clears it. */
+    var rpSave = $('d-receipt-pass-save');
+    if (rpSave) rpSave.addEventListener('click', function () {
+      var out = $('d-receipt-pass-out');
+      var pw = ($('d-receipt-pass') || {}).value || '';
+      if (out) out.textContent = 'Saving…';
+      rpc('save_pos_receipt_pass', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_receipt_pass: pw }).then(function () {
+        receiptPassSet = (pw !== '');
+        if (pw === '') { receiptPass = null; receiptUnlocked = false; }
+        if (out) out.textContent = pw ? 'Receipt password saved. Only someone with it can delete receipts.' : 'Receipt password removed — anyone with the employee password can delete receipts again.';
+        var f = $('d-receipt-pass');
+        if (f) f.value = '';
+      }).catch(function (err) {
+        if (out) out.textContent = 'Could not save: ' + err.message;
+      });
+    });
     $('i-save').addEventListener('click', saveItem);
     var scanItemBtn = $('i-scan');
     if (scanItemBtn) scanItemBtn.addEventListener('click', function () { openScanner('setup'); });
@@ -1895,6 +1948,9 @@
         empUnlocked = !passLocked;
         renderShop();
         updateBadges();
+        /* Receipt password: whether the owner set one. Loaded once at
+           boot; the Setup save updates the variable itself. */
+        rpc('pos_receipt_pass_status', { p_slug: SLUG }).then(function (v) { receiptPassSet = (v === true); }).catch(function () { receiptPassSet = false; });
       });
     }).catch(function (e) {
       $('view-shop').innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
