@@ -242,8 +242,6 @@ export default function AdminPage() {
 
   const [session, setSession] = useState(undefined) // undefined = still loading
 
-  const [mode, setMode] = useState('login') // login | signup
-
   // Not pre-filled: the admin's email address stays off the public page.
   const [email, setEmail] = useState('')
 
@@ -275,27 +273,17 @@ export default function AdminPage() {
     return () => window.removeEventListener('pointerdown', onDown)
   }, [openMenu])
 
+  // Login only — there is no sign-up here. The one admin account
+  // already exists; new Supabase accounts cannot be created from
+  // this page (or anywhere else on the site), so a stranger who
+  // finds this page can only try to log in, never register.
   const submitAuth = async (e) => {
     e.preventDefault()
-    setAuthMsg(mode === 'login' ? 'Logging in...' : 'Creating your account...')
+    setAuthMsg('Logging in...')
     try {
-      if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-        setAuthMsg('')
-      } else {
-        const { data, error } = await supabase.auth.signUp({
-          email, password,
-          options: { emailRedirectTo: 'https://yently.com' },
-        })
-        if (error) throw error
-        if (data.session) {
-          setAuthMsg('')
-        } else {
-          setAuthMsg('✓ Account created. Check your email and tap the confirmation link, then come back here and log in.')
-          setMode('login')
-        }
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) throw error
+      setAuthMsg('')
     } catch (err) {
       setAuthMsg('Error: ' + err.message)
     }
@@ -361,18 +349,12 @@ export default function AdminPage() {
           <p>This area is private. Log in with your admin email and password to manage products, stock, pictures, orders and reports.</p>
         </div>
         <form className="form-card wide" onSubmit={submitAuth}>
-          <div className="trip-tabs">
-            <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setAuthMsg('') }}>Log in</button>
-            <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setAuthMsg('') }}>Create account</button>
-          </div>
           <input required type="email" placeholder="Admin email" value={email} onChange={e => setEmail(e.target.value)} />
           <input required type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} />
-          <button type="submit">{mode === 'login' ? 'Log in' : 'Create my admin account'}</button>
+          <button type="submit">Log in</button>
           {authMsg && <p className="status">{authMsg}</p>}
           <p className="hint">
-            {mode === 'login'
-              ? <>First time here? Tap <b>Create account</b> above, choose a password, and confirm from the email we send you — then log in here.<br /><button type="button" className="link-btn" onClick={sendReset}>Forgot your password?</button></>
-              : <>Use your own email and a password you choose. Never share the password in chat — not even with me.</>}
+            <button type="button" className="link-btn" onClick={sendReset}>Forgot your password?</button>
           </p>
         </form>
       </div>
