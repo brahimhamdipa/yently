@@ -1667,7 +1667,7 @@
       '<label>Receipt message</label><input id="d-msg" type="text" value="' + esc(draft.receiptMessage || '') + '">' +
       '</div>' +
       '<div class="card"><h3>Receipt password</h3>' +
-      '<p class="info">' + (receiptPassSet ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.') + '</p>' +
+      '<p class="info" id="d-receipt-pass-info">' + (receiptPassSet ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.') + '</p>' +
       '<label>Receipt password</label><input id="d-receipt-pass" type="password" autocomplete="new-password" placeholder="Leave empty to remove it">' +
       '<div class="row" style="margin-top:10px"><button id="d-receipt-pass-save" class="secondary">Save receipt password</button></div>' +
       '<p class="info" id="d-receipt-pass-out"></p></div>' +
@@ -1715,6 +1715,8 @@
       rpc('save_pos_receipt_pass', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_receipt_pass: pw }).then(function () {
         receiptPassSet = (pw !== '');
         if (pw === '') { receiptPass = null; receiptUnlocked = false; }
+        var info = $('d-receipt-pass-info');
+        if (info) info.textContent = pw ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.';
         if (out) out.textContent = pw ? 'Receipt password saved. Only someone with it can delete receipts.' : 'Receipt password removed — anyone with the employee password can delete receipts again.';
         var f = $('d-receipt-pass');
         if (f) f.value = '';
