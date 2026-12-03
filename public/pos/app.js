@@ -864,6 +864,7 @@
 
   /* ---------- views ---------- */
   function show(view) {
+    closeReceiptPassPop(); // a tab switch dismisses the password popup
     currentView = view;
     if (view !== 'setup') stopShopChat();
     ['shop', 'sell', 'receipts', 'setup'].forEach(function (v) {
@@ -1215,18 +1216,62 @@
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
     });
   }
+  /* Receipt password prompt as a popup window (not an inline card):
+     same fixed-overlay pattern as the reports overlay. Built with
+     inline styles so it works without a stylesheet change. */
+  function closeReceiptPassPop() {
+    var pop = $('receipt-pass-pop');
+    if (pop) document.body.removeChild(pop);
+  }
+  function openReceiptPassPop() {
+    closeReceiptPassPop();
+    var pop = document.createElement('div');
+    pop.id = 'receipt-pass-pop';
+    pop.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;');
+    pop.innerHTML =
+      '<div style="background:#fff;color:#111827;border-radius:12px;max-width:420px;width:100%;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">' +
+      '<h3 style="margin:0 0 8px;font-size:18px;">Receipt password</h3>' +
+      '<p style="margin:0 0 10px;">Enter the receipt password to ' + (receiptPassPending && receiptPassPending.kind === 'clear' ? 'clear all receipts' : 'delete this receipt') + '.</p>' +
+      '<p class="error" id="receipt-pass-err" style="margin:0 0 10px;' + (receiptPassErr ? '' : 'display:none;') + '">' + esc(receiptPassErr) + '</p>' +
+      '<label>Receipt password</label><input id="receipt-pass" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;font-size:16px;">' +
+      '<div class="row" style="margin-top:12px"><button type="button" class="small danger" id="receipt-pass-ok">Confirm</button> <button type="button" class="small secondary" id="receipt-pass-cancel">Cancel</button></div>' +
+      '</div>';
+    pop.onclick = function (ev) { if (ev.target === pop) { receiptPassPending = null; receiptPassErr = ''; closeReceiptPassPop(); renderReceiptsList(); } };
+    document.body.appendChild(pop);
+    var okBtn = $('receipt-pass-ok');
+    if (okBtn) okBtn.onclick = function () {
+      var pw = ($('receipt-pass') || {}).value || '';
+      rpc('check_pos_receipt_pass', { p_slug: SLUG, p_pass: pw }).then(function (ok) {
+        if (!ok) {
+          var errEl = $('receipt-pass-err');
+          if (errEl) { errEl.textContent = 'Wrong receipt password.'; errEl.style.display = ''; }
+          return;
+        }
+        receiptPass = pw;
+        receiptUnlocked = true;
+        var pending = receiptPassPending;
+        receiptPassPending = null;
+        receiptPassErr = '';
+        closeReceiptPassPop();
+        if (pending && pending.kind === 'clear') { clearSalesConfirm = true; }
+        else if (pending && pending.kind === 'delete') { delSaleId = pending.id; }
+        renderReceiptsList();
+      }).catch(function (e) {
+        var errEl = $('receipt-pass-err');
+        if (errEl) { errEl.textContent = 'Error: ' + e.message; errEl.style.display = ''; }
+      });
+    };
+    var cancelBtn = $('receipt-pass-cancel');
+    if (cancelBtn) cancelBtn.onclick = function () { receiptPassPending = null; receiptPassErr = ''; closeReceiptPassPop(); renderReceiptsList(); };
+    var input = $('receipt-pass');
+    if (input) input.focus();
+  }
   function renderReceiptsList() {
     var el = $('sales-list');
     if (!el) return;
     if (!sales.length) { el.innerHTML = '<div class="card"><p class="info">No sales yet.</p></div>'; return; }
     var h = '';
     if (voidErr) h += '<p class="error">' + esc(voidErr) + '</p>';
-    if (receiptPassPending) {
-      h += '<div class="card"><p><b>Enter the receipt password to ' + (receiptPassPending.kind === 'clear' ? 'clear all receipts' : 'delete this receipt') + '.</b></p>' +
-        (receiptPassErr ? '<p class="error">' + esc(receiptPassErr) + '</p>' : '') +
-        '<label>Receipt password</label><input id="receipt-pass" type="password" autocomplete="current-password">' +
-        '<div class="row" style="margin-top:10px"><button class="small danger" data-receipt-pass-ok>Confirm</button> <button class="small secondary" data-receipt-pass-cancel>Cancel</button></div></div>';
-    }
     /* Clear all: two-step confirm, same pattern as Void below. */
     if (clearSalesConfirm) {
       h += '<p><b>Clear all receipts? This deletes every receipt for this store and cannot be undone.</b></p><div class="row"><button class="small danger" data-clear-yes>Yes, clear all</button><button class="small secondary" data-clear-no>Keep them</button></div>';
@@ -1285,7 +1330,7 @@
     el.querySelectorAll('[data-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = Number(b.getAttribute('data-del'));
-        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'delete', id: id }; receiptPassErr = ''; renderReceiptsList(); return; }
+        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'delete', id: id }; receiptPassErr = ''; openReceiptPassPop(); return; }
         delSaleId = id;
         voidErr = '';
         renderReceiptsList();
@@ -1305,7 +1350,7 @@
     });
     el.querySelectorAll('[data-clear]').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'clear' }; receiptPassErr = ''; renderReceiptsList(); return; }
+        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'clear' }; receiptPassErr = ''; openReceiptPassPop(); return; }
         clearSalesConfirm = true;
         renderReceiptsList();
       });
@@ -1321,23 +1366,6 @@
           .catch(function (e) { clearSalesConfirm = false; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
-    var rpOk = el.querySelector('[data-receipt-pass-ok]');
-    if (rpOk) rpOk.addEventListener('click', function () {
-      var pw = ($('receipt-pass') || {}).value || '';
-      rpc('check_pos_receipt_pass', { p_slug: SLUG, p_pass: pw }).then(function (ok) {
-        if (!ok) { receiptPassErr = 'Wrong receipt password.'; renderReceiptsList(); return; }
-        receiptPass = pw;
-        receiptUnlocked = true;
-        var pending = receiptPassPending;
-        receiptPassPending = null;
-        receiptPassErr = '';
-        if (pending && pending.kind === 'clear') { clearSalesConfirm = true; }
-        else if (pending && pending.kind === 'delete') { delSaleId = pending.id; }
-        renderReceiptsList();
-      }).catch(function (e) { receiptPassErr = 'Error: ' + e.message; renderReceiptsList(); });
-    });
-    var rpCancel = el.querySelector('[data-receipt-pass-cancel]');
-    if (rpCancel) rpCancel.addEventListener('click', function () { receiptPassPending = null; receiptPassErr = ''; renderReceiptsList(); });
   }
   /* ---------- Receipt printing: a clean 80mm supermarket-style receipt ----------
      The receipt is built from the sale data — never a copy of the on-screen
@@ -1668,7 +1696,7 @@
       '</div>' +
       '<div class="card"><h3>Receipt password</h3>' +
       '<p class="info" id="d-receipt-pass-info">' + (receiptPassSet ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.') + '</p>' +
-      '<label>Receipt password</label><input id="d-receipt-pass" type="password" autocomplete="new-password" placeholder="Leave empty to remove it">' +
+      '<label>Receipt password</label><input id="d-receipt-pass" type="text" autocomplete="new-password" placeholder="Leave empty to remove it">' +
       '<div class="row" style="margin-top:10px"><button id="d-receipt-pass-save" class="secondary">Save receipt password</button></div>' +
       '<p class="info" id="d-receipt-pass-out"></p></div>' +
       '<div class="card"><h3>Items</h3>' +
@@ -1719,11 +1747,20 @@
         if (info) info.textContent = pw ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.';
         if (out) out.textContent = pw ? 'Receipt password saved. Only someone with it can delete receipts.' : 'Receipt password removed — anyone with the employee password can delete receipts again.';
         var f = $('d-receipt-pass');
-        if (f) f.value = '';
+        if (f) f.value = pw; // keep the saved value visible in the field
       }).catch(function (err) {
         if (out) out.textContent = 'Could not save: ' + err.message;
       });
     });
+    /* Show the owner the actual receipt password: fetch it (owner
+       login only) and fill the field, so the value is visible here. */
+    rpc('get_pos_receipt_pass', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p }).then(function (v) {
+      var f = $('d-receipt-pass');
+      if (f) f.value = v || '';
+      receiptPassSet = !!v;
+      var info = $('d-receipt-pass-info');
+      if (info) info.textContent = v ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.';
+    }).catch(function () {});
     $('i-save').addEventListener('click', saveItem);
     var scanItemBtn = $('i-scan');
     if (scanItemBtn) scanItemBtn.addEventListener('click', function () { openScanner('setup'); });
