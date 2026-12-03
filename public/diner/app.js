@@ -567,6 +567,11 @@
   var receiptTimer = null;
   var delReceiptId = null; // receipt order id awaiting an in-page delete confirmation
   var clearReceipts = false; // true while the Receipt "Clear all" confirmation is showing
+  var receiptPassSet = false; // true when the owner set a receipt password (loaded at boot)
+  var receiptPass = null; // receipt password in memory only, for this page session — like empPass
+  var receiptUnlocked = false; // true for this page session once the receipt password is entered
+  var receiptPassPending = null; // { kind: 'delete', id } or { kind: 'clear' } waiting on the password
+  var receiptPassErr = ''; // wrong-password message shown on the Receipt tab
   var currentView = 'menu';
   var menuSearch = ''; // public menu search text, kept while typing
   var slideIdx = 0; // featured slideshow: index into slideItems
@@ -658,12 +663,12 @@
       });
     });
   }
-  function notifyEmail(subject, table, record) {
+  function notifyEmail(subject, table, record, to) {
     try {
       fetch(SUPABASE_URL + '/functions/v1/send-notification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
-        body: JSON.stringify({ subject: subject, table: table, record: record })
+        body: JSON.stringify({ subject: subject, table: table, record: record, to: to || undefined })
       }).catch(function () {});
     } catch (e) {}
   }
@@ -1133,9 +1138,6 @@
       var order = { table: table, items: items, createdAt: new Date().toISOString() };
       rpc('place_diner_order', { p_slug: SLUG, p_order: order, p_epass: empPass }).then(function (id) {
         myOrders.push({ dbId: id, table: table, items: items, createdAt: order.createdAt });
-        // Owner email, like the other systems' booking/order emails:
-        // the order is saved already, so this is best-effort only.
-        notifyEmail('Diner order: Table ' + table + ' — ' + (data.name || SLUG), 'diner_order', { slug: SLUG, restaurant: data.name || SLUG, order_id: id, table: table, items: items, total: items.reduce(function (s, it) { return s + it.price * it.qty; }, 0) });
         saveMyOrders();
         sentNote = 'Sent to the kitchen — Table ' + table + ', total ' + money(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)) + '.';
         cart = {};
@@ -1319,7 +1321,19 @@
       btn.addEventListener('click', function () {
         var order = kitchenOrders.filter(function (o) { return String(o.id) === btn.getAttribute('data-fulfil'); })[0];
         if (!order) return;
-        rpc('update_diner_order_open', { p_slug: SLUG, p_order_id: order.id, p_data: order.data, p_status: 'done', p_epass: empPass }).then(fetchKitchen).catch(fetchKitchen);
+        rpc('update_diner_order_open', { p_slug: SLUG, p_order_id: order.id, p_data: order.data, p_status: 'done', p_epass: empPass }).then(function () {
+          /* The fulfilled-order email goes to the restaurant owner —
+             the email the system was created with — not to Yently.
+             The order is saved already, so this is best-effort only
+             and never blocks the kitchen list refreshing. */
+          rpc('get_diner_owner_email', { p_slug: SLUG, p_epass: empPass }).then(function (ownerEmail) {
+            if (!ownerEmail) return;
+            var d = order.data || {};
+            var its = d.items || [];
+            notifyEmail('Order fulfilled: Table ' + d.table + ' — ' + (data.name || SLUG), 'diner_order_fulfilled', { slug: SLUG, restaurant: data.name || SLUG, order_id: order.id, table: d.table, items: its, total: its.reduce(function (s, it) { return s + (Number(it.price) || 0) * (Number(it.qty) || 0); }, 0) }, ownerEmail);
+          }).catch(function () {});
+          fetchKitchen();
+        }).catch(fetchKitchen);
       });
     });
     el.querySelectorAll('[data-delorder]').forEach(function (btn) {
@@ -1425,6 +1439,12 @@
     var doneCount = receiptOrders.filter(function (o) { return o.status === 'done'; }).length;
     var stayingCount = receiptOrders.length - doneCount;
     var html = '<h2>Receipt</h2><p class="info">All orders for this restaurant, from every phone. Orders refresh on their own every few seconds.</p>';
+    if (receiptPassPending) {
+      html += '<div class="card"><p><b>Enter the receipt password to ' + (receiptPassPending.kind === 'clear' ? 'clear all receipts' : 'delete this receipt') + '.</b></p>' +
+        (receiptPassErr ? '<p class="error">' + esc(receiptPassErr) + '</p>' : '') +
+        '<label>Receipt password</label><input id="receipt-pass" type="password" autocomplete="current-password">' +
+        '<div class="row" style="margin-top:10px"><button class="danger" data-receipt-pass-ok>Confirm</button> <button class="secondary" data-receipt-pass-cancel>Cancel</button></div></div>';
+    }
     if (receiptOrders.length === 0) {
       html += '<p class="info">No orders yet. New orders appear here by themselves — no need to refresh.</p>';
       el.innerHTML = html;
@@ -1465,7 +1485,9 @@
     });
     el.querySelectorAll('[data-delreceipt]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        delReceiptId = Number(btn.getAttribute('data-delreceipt'));
+        var id = Number(btn.getAttribute('data-delreceipt'));
+        if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'delete', id: id }; receiptPassErr = ''; renderReceipt(); return; }
+        delReceiptId = id;
         renderReceipt();
       });
     });
@@ -1476,18 +1498,38 @@
       btn.addEventListener('click', function () {
         var id = Number(btn.getAttribute('data-delreceipt-yes'));
         delReceiptId = null;
-        rpc('delete_diner_order_open', { p_slug: SLUG, p_order_id: id, p_epass: empPass }).then(fetchReceipt).catch(fetchReceipt);
+        rpc('delete_diner_receipt', { p_slug: SLUG, p_order_id: id, p_epass: empPass, p_receipt_pass: receiptPass }).then(fetchReceipt).catch(fetchReceipt);
       });
     });
     var clearBtn = el.querySelector('[data-clear]');
-    if (clearBtn) clearBtn.addEventListener('click', function () { clearReceipts = true; renderReceipt(); });
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      if (receiptPassSet && !receiptUnlocked) { receiptPassPending = { kind: 'clear' }; receiptPassErr = ''; renderReceipt(); return; }
+      clearReceipts = true; renderReceipt();
+    });
     var clearNo = el.querySelector('[data-clear-no]');
     if (clearNo) clearNo.addEventListener('click', function () { clearReceipts = false; renderReceipt(); });
     var clearYes = el.querySelector('[data-clear-yes]');
     if (clearYes) clearYes.addEventListener('click', function () {
       clearReceipts = false;
-      rpc('clear_diner_orders_open', { p_slug: SLUG, p_epass: empPass }).then(fetchReceipt).catch(fetchReceipt);
+      rpc('clear_diner_receipts', { p_slug: SLUG, p_epass: empPass, p_receipt_pass: receiptPass }).then(fetchReceipt).catch(fetchReceipt);
     });
+    var rpOk = el.querySelector('[data-receipt-pass-ok]');
+    if (rpOk) rpOk.addEventListener('click', function () {
+      var pw = ($('receipt-pass') || {}).value || '';
+      rpc('check_diner_receipt_pass', { p_slug: SLUG, p_pass: pw }).then(function (ok) {
+        if (!ok) { receiptPassErr = 'Wrong receipt password.'; renderReceipt(); return; }
+        receiptPass = pw;
+        receiptUnlocked = true;
+        var pending = receiptPassPending;
+        receiptPassPending = null;
+        receiptPassErr = '';
+        if (pending && pending.kind === 'clear') { clearReceipts = true; }
+        else if (pending && pending.kind === 'delete') { delReceiptId = pending.id; }
+        renderReceipt();
+      }).catch(function (e) { receiptPassErr = 'Error: ' + e.message; renderReceipt(); });
+    });
+    var rpCancel = el.querySelector('[data-receipt-pass-cancel]');
+    if (rpCancel) rpCancel.addEventListener('click', function () { receiptPassPending = null; receiptPassErr = ''; renderReceipt(); });
   }
   /* Fallback when the server list cannot be reached yet: the old
      view — this browser's own orders, printable. Shown only until
@@ -1736,7 +1778,13 @@
       field('Hours', 'setup-hours', draft.hours) +
       field('Number of tables', 'setup-tables', draft.tables, 'number') +
       field('Number of seats', 'setup-seats', draft.seats, 'number') +
-      '</div><h2>Menu</h2><div id="setup-menu"></div>' +
+      '</div>' +
+      '<div class="card"><h3>Receipt password</h3>' +
+      '<p class="info">' + (receiptPassSet ? 'A receipt password is set — only someone with it can delete receipts or clear all receipts. Give it to your manager.' : 'No receipt password is set yet — anyone with the employee password can delete receipts. Set one here and give it to your manager.') + '</p>' +
+      '<label>Receipt password</label><input id="setup-receipt-pass" type="password" autocomplete="new-password" placeholder="Leave empty to remove it">' +
+      '<div class="row" style="margin-top:10px"><button id="setup-receipt-pass-save" class="secondary">Save receipt password</button></div>' +
+      '<p class="info" id="setup-receipt-pass-out"></p></div>' +
+      '<h2>Menu</h2><div id="setup-menu"></div>' +
       '<button id="setup-add" class="secondary">+ Add menu item</button>' +
       '<div class="row" style="margin-top:16px"><button id="setup-save" class="secondary">Save draft</button>' +
       '<button id="setup-upload">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
@@ -1846,6 +1894,23 @@
         out.innerHTML = '<p class="error">Could not upload: ' + esc(err.message) + '</p>';
       });
     });
+    /* Receipt password: saved on its own — it is not part of the
+       menu draft. Empty clears it. */
+    var rpSave = $('setup-receipt-pass-save');
+    if (rpSave) rpSave.addEventListener('click', function () {
+      var out = $('setup-receipt-pass-out');
+      var pw = ($('setup-receipt-pass') || {}).value || '';
+      if (out) out.textContent = 'Saving…';
+      rpc('save_diner_receipt_pass', { p_slug: SLUG, p_u: staffCreds.u, p_p: staffCreds.p, p_receipt_pass: pw }).then(function () {
+        receiptPassSet = (pw !== '');
+        if (pw === '') { receiptPass = null; receiptUnlocked = false; }
+        if (out) out.textContent = pw ? 'Receipt password saved. Only someone with it can delete receipts.' : 'Receipt password removed — anyone with the employee password can delete receipts again.';
+        var f = $('setup-receipt-pass');
+        if (f) f.value = '';
+      }).catch(function (err) {
+        if (out) out.textContent = 'Could not save: ' + err.message;
+      });
+    });
   }
 
   /* ---------- Start ---------- */
@@ -1933,6 +1998,9 @@
         empUnlocked = true;
         renderMenu();
       });
+      /* Receipt password: whether the owner set one. Loaded once at
+         boot; the Setup save updates the variable itself. */
+      rpc('diner_receipt_pass_status', { p_slug: SLUG }).then(function (v) { receiptPassSet = (v === true); }).catch(function () { receiptPassSet = false; });
     }).catch(function () {
       $('site-name').textContent = 'Restaurant not found';
       $('view-menu').innerHTML = '<div class="error">This link doesn\'t point to a restaurant yet. Check the link and try again.</div>';
