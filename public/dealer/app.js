@@ -1010,7 +1010,7 @@
     var h = '<h2>Book a test drive — ' + esc(dealer.name) + '</h2><div class="card">' +
       '<label>Vehicle</label><select id="td-vehicle">' +
       (vehicles.length
-        ? vehicles.map(function (v) { return '<option value="' + v.id + '">' + esc(vehicleLabel(v)) + ' — ' + money(v.price) + '</option>'; }).join('')
+        ? '<option value="">Choose a car</option>' + vehicles.map(function (v) { return '<option value="' + v.id + '">' + esc(vehicleLabel(v)) + ' — ' + money(v.price) + '</option>'; }).join('')
         : '<option value="">No vehicles yet</option>') +
       '</select>' +
       '<label>Your name</label><input id="td-name" type="text" placeholder="Full name">' +
