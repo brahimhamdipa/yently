@@ -594,6 +594,9 @@
   var SHOP_PAGE = 50; // Shop items shown per page (paging)
   var shopShown = SHOP_PAGE; // how many matching Shop items are on the page now
   var shopSearchTimer = null; // debounce timer for the Shop search box
+  var setupQuery = ''; // current Setup Items search text, kept across re-renders
+  var setupShown = SHOP_PAGE; // how many matching Setup items are on the page now
+  var setupSearchTimer = null; // debounce timer for the Setup Items search box
   var itemPic = ''; // picture URL for the item being added/edited in Setup
 
   function $(id) { return document.getElementById(id); }
@@ -841,6 +844,15 @@
     q = String(q).toLowerCase();
     return (it.name || '').toLowerCase().indexOf(q) !== -1 ||
       (it.category || '').toLowerCase().indexOf(q) !== -1;
+  }
+  /* Setup Items search matches name/category too, plus the barcode —
+     the owner looks items up by the number under the printed barcode. */
+  function matchesSetupQuery(it, q) {
+    if (!q) return true;
+    q = String(q).toLowerCase();
+    return (it.name || '').toLowerCase().indexOf(q) !== -1 ||
+      (it.category || '').toLowerCase().indexOf(q) !== -1 ||
+      (it.barcode || '').toLowerCase().indexOf(q) !== -1;
   }
   function itemById(id) {
     return (store.items || []).filter(function (p) { return String(p.id) === String(id); })[0] || null;
@@ -1734,6 +1746,7 @@
       '<p class="info" id="d-receipt-pass-out"></p></div>' +
       '<div class="card"><h3>Items</h3>' +
       '<p class="info">Items are part of your draft — add or edit them below, then use Save draft or Upload for approval at the bottom of this page. Stock still drops by itself with every sale.</p>' +
+      '<input id="items-search" type="text" placeholder="Search items…" value="' + esc(setupQuery) + '" autocomplete="off">' +
       '<div id="items-list"></div>' +
       '<h3 id="item-form-title">Add an item</h3>' +
       '<label>Name</label><input id="i-name" type="text">' +
@@ -1764,6 +1777,17 @@
        one-line-per-add-on Setup lines and the Chats card. */
     renderAddonsSection();
     renderItemsList();
+    /* Setup Items search: the input lives outside the list, so typing
+       never loses the cursor — only the list below is re-rendered.
+       Same 200ms wait as the Shop search, and a new search starts
+       back at the first page. */
+    var itemsSearch = $('items-search');
+    if (itemsSearch) itemsSearch.addEventListener('input', function () {
+      setupQuery = this.value;
+      if (setupSearchTimer) clearTimeout(setupSearchTimer);
+      setupShown = SHOP_PAGE;
+      setupSearchTimer = setTimeout(renderItemsList, 200);
+    });
     $('d-save').addEventListener('click', function () { saveDraft(false); });
     $('d-upload').addEventListener('click', function () { saveDraft(true); });
     /* Receipt password: saved on its own — it is not part of the
@@ -1836,10 +1860,18 @@
   function renderItemsList() {
     var el = $('items-list');
     if (!el) return;
-    var items = (draft && draft.items) || [];
-    if (!items.length) { el.innerHTML = '<p class="info">No items yet.</p>'; return; }
+    var items = ((draft && draft.items) || []).filter(function (it) { return matchesSetupQuery(it, setupQuery); });
+    if (!items.length) {
+      el.innerHTML = ((draft && draft.items) || []).length
+        ? '<p class="info">No items match your search.</p>'
+        : '<p class="info">No items yet.</p>';
+      return;
+    }
+    /* Paging: same 50-at-a-time as the Shop tab, so a shop with
+       thousands of items does not build thousands of rows at once. */
+    var shown = items.slice(0, setupShown);
     var h = '';
-    items.forEach(function (it) {
+    shown.forEach(function (it) {
       h += '<div class="cart-line"><div><b>' + esc(it.name) + '</b><br><span class="info">' + esc(it.category || '') + ' · ' + money(it.price) + ' · stock ' + Number(it.stock) + (it.barcode ? ' · #' + esc(it.barcode) : '') + '</span></div>' +
         itemPicHtml(it) +
         '<div class="row"><button class="small secondary" data-edit="' + it.id + '">Edit</button>' +
@@ -1847,6 +1879,9 @@
           ? '<span><b>Delete "' + esc(it.name) + '"?</b> <button class="small danger" data-del-yes="' + it.id + '">Yes, delete</button> <button class="small secondary" data-del-no="' + it.id + '">Keep it</button></span>'
           : '<button class="small danger" data-del="' + it.id + '">Delete</button>') + '</div></div>';
     });
+    if (items.length > setupShown) {
+      h += '<div class="row"><button id="items-more">Show more (' + (items.length - setupShown) + ' more)</button></div>';
+    }
     el.innerHTML = h;
     el.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1886,6 +1921,8 @@
         renderSetup();
       });
     });
+    var moreBtn = $('items-more');
+    if (moreBtn) moreBtn.addEventListener('click', function () { setupShown += SHOP_PAGE; renderItemsList(); });
   }
   function collectDraft() {
     return {
