@@ -1344,7 +1344,17 @@
         var id = Number(b.getAttribute('data-del-yes'));
         b.disabled = true;
         rpc('delete_pos_receipt', { p_slug: SLUG, p_epass: empPass, p_sale_id: id, p_receipt_pass: receiptPass })
-          .then(function () { if (viewReceiptId === id) { viewReceiptId = null; renderTopReceipt(); } delSaleId = null; voidErr = ''; return loadSales(); })
+          .then(function () {
+            var deletedRef = null;
+            sales.forEach(function (x) { if (x.id === id) deletedRef = x.ref; });
+            if (viewReceiptId === id) viewReceiptId = null;
+            /* The top preview also shows the sale just made in this
+               session (lastReceipt, matched by ref — it has no id).
+               Deleting that sale must clear it too, or the preview
+               lingers after its row is gone. */
+            if (lastReceipt && deletedRef && lastReceipt.ref === deletedRef) lastReceipt = null;
+            renderTopReceipt();
+            delSaleId = null; voidErr = ''; return loadSales(); })
           .catch(function (e) { delSaleId = null; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
@@ -1362,7 +1372,7 @@
       b.addEventListener('click', function () {
         b.disabled = true;
         rpc('clear_pos_receipts', { p_slug: SLUG, p_epass: empPass, p_receipt_pass: receiptPass })
-          .then(function () { clearSalesConfirm = false; voidErr = ''; viewReceiptId = null; renderTopReceipt(); return loadSales(); })
+          .then(function () { clearSalesConfirm = false; voidErr = ''; viewReceiptId = null; lastReceipt = null; renderTopReceipt(); return loadSales(); })
           .catch(function (e) { clearSalesConfirm = false; voidErr = 'Error: ' + e.message; renderReceiptsList(); });
       });
     });
