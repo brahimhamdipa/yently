@@ -591,6 +591,9 @@
   var viewReceiptId = null; // sale id whose saved receipt is shown at the top (Receipts); null = show lastReceipt
   var delConfirmId = null; // item id awaiting an in-page delete confirmation
   var shopQuery = ''; // current Shop search text, kept across re-renders
+  var SHOP_PAGE = 50; // Shop items shown per page (paging)
+  var shopShown = SHOP_PAGE; // how many matching Shop items are on the page now
+  var shopSearchTimer = null; // debounce timer for the Shop search box
   var itemPic = ''; // picture URL for the item being added/edited in Setup
 
   function $(id) { return document.getElementById(id); }
@@ -826,7 +829,10 @@
   /* Small thumbnail on the right of an item — 96x72, the same size as
      the dealer Setup thumbnails. Items without a picture show nothing. */
   function itemPicHtml(it) {
-    return it && it.pic ? '<img class="item-thumb" src="' + esc(it.pic) + '" alt="">' : '';
+    /* loading="lazy": a picture only downloads when its card is about
+       to scroll into view, so a shop with hundreds of pictures does
+       not queue them all up at once. */
+    return it && it.pic ? '<img class="item-thumb" loading="lazy" src="' + esc(it.pic) + '" alt="">' : '';
   }
   /* Search matching: Shop filters by name/category; Sell also matches
      the barcode, so a scanner (or a typed code) finds its item. */
@@ -933,7 +939,15 @@
     });
     var scanBtn = $('shop-scan');
     if (scanBtn) scanBtn.addEventListener('click', function () { openScanner('shop'); });
-    $('shop-search').addEventListener('input', function () { shopQuery = this.value; renderShopResults(); });
+    $('shop-search').addEventListener('input', function () {
+      shopQuery = this.value;
+      /* Wait a beat after the last keystroke before re-rendering, so
+         typing through thousands of items does not rebuild the list
+         on every letter. A new search starts back at the first page. */
+      if (shopSearchTimer) clearTimeout(shopSearchTimer);
+      shopShown = SHOP_PAGE;
+      shopSearchTimer = setTimeout(renderShopResults, 200);
+    });
     renderShopResults();
   }
   function renderShopResults() {
@@ -946,14 +960,18 @@
         : '<div class="card"><p class="info">No items yet — the owner adds items in Setup.</p></div>';
       return;
     }
+    /* Paging: only the first shopShown matches go on the page, so a
+       shop with thousands of items does not build thousands of cards
+       at once. The rest arrive through the Show more button below. */
+    var shown = items.slice(0, shopShown);
     var cats = [];
-    items.forEach(function (it) {
+    shown.forEach(function (it) {
       if (cats.indexOf(it.category || '') === -1) cats.push(it.category || '');
     });
     var h = '';
     cats.forEach(function (c) {
       h += '<h3>' + esc(c || 'Items') + '</h3><div class="item-grid">';
-      items.filter(function (it) { return (it.category || '') === c; }).forEach(function (it) {
+      shown.filter(function (it) { return (it.category || '') === c; }).forEach(function (it) {
         var inCart = cart[it.id] || 0;
         h += '<div class="item-card"><div class="item-top"><div class="item-text"><h3>' + esc(it.name) + '</h3>' +
           '<span class="price">' + money(it.price) + '</span>' +
@@ -970,10 +988,15 @@
       });
       h += '</div>';
     });
+    if (items.length > shopShown) {
+      h += '<div class="row"><button id="shop-more">Show more (' + (items.length - shopShown) + ' more)</button></div>';
+    }
     el.innerHTML = h;
     el.querySelectorAll('[data-shop-add]').forEach(function (b) {
       b.addEventListener('click', function () { addToCart(Number(b.getAttribute('data-shop-add'))); });
     });
+    var moreBtn = $('shop-more');
+    if (moreBtn) moreBtn.addEventListener('click', function () { shopShown += SHOP_PAGE; renderShopResults(); });
   }
 
   /* ---------- Sell (cashier) ---------- */
