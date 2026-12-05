@@ -643,6 +643,12 @@
     });
   }
   function money(n) { return '$' + Number(n || 0).toFixed(2); }
+  /* A dish with no price set (blank, 0 or missing) shows "--" instead
+     of a price — for shops that don't publish prices, like food
+     trucks. A $0.00 price is never a real selling price, so 0 counts
+     as "no price" too. */
+  function priceText(p) { return (Number(p) || 0) > 0 ? money(p) : '--'; }
+  function hasNoPrice(items) { return (items || []).some(function (it) { return (Number(it.price) || 0) <= 0; }); }
   function loadMyOrders() {
     try { return JSON.parse(localStorage.getItem(MYORDERS_KEY) || '[]'); }
     catch (e) { return []; }
@@ -984,7 +990,7 @@
     if (pic) h += '<img class="item-pic-big" src="' + esc(pic) + '" alt="">';
     h += '<h3>' + esc(item.name) + '</h3>';
     if (item.description) h += '<div class="desc">' + esc(item.description) + '</div>';
-    h += '<div class="row"><span class="price">' + money(item.price) + '</span>' +
+    h += '<div class="row"><span class="price">' + priceText(item.price) + '</span>' +
       '<span style="flex:1"></span>' +
       (empUnlocked ? '<button data-add="' + i + '">Add</button>' : '') + '</div></div>';
     return h;
@@ -1091,7 +1097,7 @@
     var nm = box.querySelector('.featured-name');
     if (nm) nm.textContent = item.name;
     var pr = box.querySelector('.featured-price');
-    if (pr) pr.textContent = money(item.price);
+    if (pr) pr.textContent = priceText(item.price);
     var ct = box.querySelector('.slide-count');
     if (ct) ct.textContent = (slideIdx + 1) + ' of ' + slideItems.length;
     box.querySelectorAll('.dot').forEach(function (d, i) {
@@ -1117,7 +1123,7 @@
     });
     var first = slideItems[0];
     box.innerHTML = '<img class="featured-img" src="' + esc(first.pic || first.image || '') + '" alt="">' +
-      '<div class="featured-overlay"><span class="featured-name">' + esc(first.name) + '</span><span class="featured-price">' + money(first.price) + '</span></div>' +
+      '<div class="featured-overlay"><span class="featured-name">' + esc(first.name) + '</span><span class="featured-price">' + priceText(first.price) + '</span></div>' +
       '<button class="slide-btn prev" data-slide-prev aria-label="Previous dish">‹</button>' +
       '<button class="slide-btn next" data-slide-next aria-label="Next dish">›</button>' +
       '<span class="slide-count">1 of ' + slideItems.length + '</span>' +
@@ -1147,6 +1153,7 @@
       return;
     }
     var total = 0;
+    var hasPriceless = false;
     var html = '<h2>My Order</h2><label>Table number</label><select id="order-table">';
     for (var t = 1; t <= (data.tables || 10); t++) html += '<option value="' + t + '">Table ' + t + '</option>';
     html += '</select><div class="card">';
@@ -1154,14 +1161,20 @@
       var item = data.menu[Number(k)];
       var qty = cart[k];
       total += item.price * qty;
+      var pe = priceText(item.price);
+      if (pe === '--') hasPriceless = true;
       html += '<div class="order-line"><div><strong>' + esc(item.name) + '</strong><br>' +
-        '<span class="info">' + money(item.price) + ' each</span></div>' +
+        '<span class="info">' + pe + (pe === '--' ? '' : ' each') + '</span></div>' +
         '<div class="qty"><button class="small secondary" data-dec="' + k + '">−</button>' +
         '<span>' + qty + '</span>' +
         '<button class="small secondary" data-inc="' + k + '">+</button>' +
         '<button class="small danger" data-del="' + k + '">Remove</button></div></div>';
     });
-    html += '<div class="total">Total: ' + money(total) + '</div></div>' +
+    /* When any dish has no price the total can't be known, so it
+       shows "--" with a note instead of a wrong number. */
+    html += (hasPriceless
+      ? '<div class="total">Total: --</div><p class="info">Some items have no price set — your total will be confirmed at the restaurant.</p></div>'
+      : '<div class="total">Total: ' + money(total) + '</div></div>') +
       '<button id="send-kitchen">Send to kitchen</button><div id="order-out" style="margin-top:12px"></div>';
     el.innerHTML = html;
     el.querySelectorAll('[data-inc]').forEach(function (b) {
@@ -1190,7 +1203,7 @@
       rpc('place_diner_order', { p_slug: SLUG, p_order: order, p_epass: empPass }).then(function (id) {
         myOrders.push({ dbId: id, table: table, items: items, createdAt: order.createdAt });
         saveMyOrders();
-        sentNote = 'Sent to the kitchen — Table ' + table + ', total ' + money(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)) + '.';
+        sentNote = hasNoPrice(items) ? 'Sent to the kitchen — Table ' + table + '.' : 'Sent to the kitchen — Table ' + table + ', total ' + money(items.reduce(function (s, it) { return s + it.price * it.qty; }, 0)) + '.';
         cart = {};
         updateBadges();
         renderOrder();
@@ -1381,7 +1394,14 @@
             if (!ownerEmail) return;
             var d = order.data || {};
             var its = d.items || [];
-            notifyEmail('Order fulfilled: Table ' + d.table + ' — ' + (data.name || SLUG), 'diner_order_fulfilled', { slug: SLUG, restaurant: data.name || SLUG, order_id: order.id, table: d.table, items: its, total: its.reduce(function (s, it) { return s + (Number(it.price) || 0) * (Number(it.qty) || 0); }, 0) }, ownerEmail);
+            /* Prices the email layout can show: a dish with no price
+               is sent as null, so the email shows it with no price
+               (the layout hides a null price). The total is left out
+               when any dish has no price, so the owner is never sent
+               a wrong total — the email then shows no Total block. */
+            var emailItems = its.map(function (it) { return { name: it.name, qty: it.qty, price: (Number(it.price) || 0) > 0 ? it.price : null }; });
+            var emailTotal = hasNoPrice(its) ? undefined : its.reduce(function (s, it) { return s + (Number(it.price) || 0) * (Number(it.qty) || 0); }, 0);
+            notifyEmail('Order fulfilled: Table ' + d.table + ' — ' + (data.name || SLUG), 'diner_order_fulfilled', { slug: SLUG, restaurant: data.name || SLUG, order_id: order.id, table: d.table, items: emailItems, total: emailTotal }, ownerEmail);
           }).catch(function () {});
           fetchKitchen();
         }).catch(fetchKitchen);
@@ -1447,10 +1467,11 @@
   function receiptHtml(shopName, title, dateStr, items) {
     var total = 0;
     var rows = '';
+    var hasPriceless = hasNoPrice(items);
     (items || []).forEach(function (it) {
       var line = (Number(it.price) || 0) * (Number(it.qty) || 0);
       total += line;
-      rows += '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(it.qty) + ' × ' + esc(it.name) + '</span><span style="white-space:nowrap;">' + money(line) + '</span></div>';
+      rows += '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(it.qty) + ' × ' + esc(it.name) + '</span><span style="white-space:nowrap;">' + ((Number(it.price) || 0) > 0 ? money(line) : '--') + '</span></div>';
     });
     var dash = '<div style="border-top:1px dashed #999;margin:6px 0;"></div>';
     return '<div class="receipt" style="width:80mm;max-width:80mm;margin:0;padding:0 2mm;box-sizing:border-box;font-family:system-ui,sans-serif;font-size:12px;color:#000;">' +
@@ -1459,7 +1480,7 @@
       '<p style="margin:0 0 2px;"><b>' + esc(title) + '</b></p>' +
       '<p style="margin:0 0 4px;font-size:11px;">' + esc(dateStr) + '</p>' + dash +
       rows + dash +
-      '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;"><span>Total</span><span>' + money(total) + '</span></div>' + dash +
+      '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;"><span>Total</span><span>' + (hasPriceless ? '--' : money(total)) + '</span></div>' + dash +
       '<p style="text-align:center;margin:6px 0 0;font-size:11px;">Thank you!</p>' +
       '<p style="text-align:center;margin:2px 0 0;font-size:10px;">Powered by YENTLY.com</p></div>';
   }
@@ -1504,13 +1525,14 @@
       var items = d.items || [];
       var total = 0;
       var rows = '';
+      var hasPriceless = hasNoPrice(items);
       items.forEach(function (it) {
         total += (Number(it.price) || 0) * (Number(it.qty) || 0);
-        rows += '<div class="order-line"><span>' + esc(it.qty) + ' × ' + esc(it.name) + '</span><span>' + money((Number(it.price) || 0) * (Number(it.qty) || 0)) + '</span></div>';
+        rows += '<div class="order-line"><span>' + esc(it.qty) + ' × ' + esc(it.name) + '</span><span>' + ((Number(it.price) || 0) > 0 ? money((Number(it.price) || 0) * (Number(it.qty) || 0)) : '--') + '</span></div>';
       });
       html += '<div class="card"><h3>Table ' + esc(d.table) + ' — ' + (order.status === 'done' ? 'Fulfilled' : 'Active') + '</h3>' +
         '<p class="info">' + new Date(d.createdAt || order.created_at).toLocaleString() + '</p>' +
-        rows + '<div class="total">Total: ' + money(total) + '</div>' +
+        rows + '<div class="total">Total: ' + (hasPriceless ? '--' : money(total)) + '</div>' +
         '<div class="row" style="margin-top:10px">' +
         '<button class="secondary" data-print="' + order.id + '">Print receipt</button>' +
         (delReceiptId === order.id
@@ -1572,13 +1594,14 @@
     myOrders.slice().reverse().forEach(function (o, idx) {
       var total = 0;
       var rows = '';
+      var hasPriceless = hasNoPrice(o.items);
       (o.items || []).forEach(function (it) {
         total += it.price * it.qty;
-        rows += '<div class="order-line"><span>' + it.qty + ' × ' + esc(it.name) + '</span><span>' + money(it.price * it.qty) + '</span></div>';
+        rows += '<div class="order-line"><span>' + it.qty + ' × ' + esc(it.name) + '</span><span>' + ((Number(it.price) || 0) > 0 ? money(it.price * it.qty) : '--') + '</span></div>';
       });
       var card = '<div class="card"><h3>' + esc(data.name) + '</h3>' +
         '<p class="info">Table ' + o.table + ' — ' + new Date(o.createdAt).toLocaleString() + '</p>' +
-        rows + '<div class="total">Total: ' + money(total) + '</div></div>';
+        rows + '<div class="total">Total: ' + (hasPriceless ? '--' : money(total)) + '</div></div>';
       html += '<div data-receipt="' + idx + '">' + card +
         '<button class="secondary" data-print="' + idx + '" style="margin-bottom:16px">Print receipt</button></div>';
     });
@@ -1828,7 +1851,8 @@
       row.className = 'card';
       row.innerHTML =
         '<label>Item name</label><input type="text" data-f="name" placeholder="e.g. Grilled Chicken" value="' + esc(item.name) + '">' +
-        '<label>Price</label><input data-f="price" type="number" step="0.01" min="0" value="' + esc(item.price) + '">' +
+        '<label>Price</label><input data-f="price" type="number" step="0.01" min="0" value="' + esc((Number(item.price) || 0) > 0 ? item.price : '') + '">' +
+        '<p class="info">Leave empty to show -- instead of a price.</p>' +
         '<label>Category (e.g. Starters, Main courses, Desserts, Drinks)</label><input type="text" data-f="category" value="' + esc(item.category || '') + '">' +
         '<label>Description</label><input type="text" data-f="description" value="' + esc(item.description || '') + '">' +
         '<label>Picture</label>' +
