@@ -102,6 +102,7 @@
   var cleanLinkSlug = '';
   var addonsSelected = '';
   var brandingRemoved = false; // the "Powered by YENTLY.com" banners are off for this shop — for the Add-ons section (branding_removed, fetched in openSetup)
+  var emailNotifOn = true; // email notifications to the owner: ON unless the owner switched them off in Setup (email_notifications_enabled, fetched in openSetup; any failure leaves them on — Yently's own copy is never gated by this switch)
   var staffCreds = null; // {u, p} in memory only, never stored
   /* ---------- Shop live chat (per-shop add-on) ---------- */
   /* The visitor bubble mounts once, after the shop's live data loads;
@@ -1205,6 +1206,14 @@
         return rpc('branding_removed', { p_owner_type: 'barbers', p_owner_key: SLUG }).then(function (on) {
           brandingRemoved = (on === true);
         }).catch(function () { brandingRemoved = false; });
+      }).then(function () {
+        /* Email notifications switch: whether the owner gets an email
+           on every submission (email_notifications_enabled). Fail OPEN:
+           any failure leaves them on, so a failed check never silences
+           the owner. Yently's own copy is not gated by this switch. */
+        return rpc('email_notifications_enabled', { p_owner_type: 'barbers', p_owner_key: SLUG }).then(function (on) {
+          emailNotifOn = (on !== false);
+        }).catch(function () { emailNotifOn = true; });
       });
     }).then(function () {
       renderSetup();
@@ -1357,6 +1366,10 @@
       '<div id="setup-addons-details" style="margin-top:12px;"></div>' +
       '<div style="margin-top:12px;"><h4 style="margin:0 0 6px;">Your add-ons</h4><ul id="setup-addons-active-list" style="margin:0;padding-left:18px;"></ul></div>' +
       '</div>' +
+      '<div class="card"><h3>Email notifications</h3>' +
+      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you get an email every time someone books on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone books. Yently still gets a copy.') + '</p>' +
+      '<div class="row"><button type="button" id="setup-email-notif-on" class="secondary">Turn on</button> <button type="button" id="setup-email-notif-off" class="secondary">Turn off</button></div>' +
+      '<p class="info" id="setup-email-notif-out"></p></div>' +
       '<div class="card">' +
       field('Shop name', 'setup-name', draft.name) +
       '<label>Icon picture</label>' +
@@ -1479,6 +1492,33 @@
         out.innerHTML = '<p class="error">Could not upload: ' + esc(err.message) + '</p>';
       });
     });
+    /* Email notifications: On/Off saved on their own — not part of
+       the services draft. The switch only gates the owner's copy; Yently
+       always gets one. */
+    var emailNotifInfo = function () {
+      var info = $('setup-email-notif-info');
+      if (info) info.textContent = emailNotifOn ? 'On — you get an email every time someone books on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone books. Yently still gets a copy.';
+      var onBtn = $('setup-email-notif-on');
+      var offBtn = $('setup-email-notif-off');
+      if (onBtn) onBtn.disabled = emailNotifOn;
+      if (offBtn) offBtn.disabled = !emailNotifOn;
+    };
+    emailNotifInfo();
+    var emailNotifSave = function (on) {
+      var out = $('setup-email-notif-out');
+      if (out) out.textContent = 'Saving…';
+      rpc('set_email_notifications', { p_owner_type: 'barbers', p_owner_key: SLUG, p_enabled: on, p_u: staffCreds.u, p_p: staffCreds.p }).then(function () {
+        emailNotifOn = on;
+        emailNotifInfo();
+        if (out) out.textContent = on ? 'Email notifications turned on — you will get an email on every booking.' : 'Email notifications turned off — you will not get booking emails. Yently still gets a copy.';
+      }).catch(function (err) {
+        if (out) out.textContent = 'Could not save: ' + err.message;
+      });
+    };
+    var emailOnBtn = $('setup-email-notif-on');
+    if (emailOnBtn) emailOnBtn.addEventListener('click', function () { emailNotifSave(true); });
+    var emailOffBtn = $('setup-email-notif-off');
+    if (emailOffBtn) emailOffBtn.addEventListener('click', function () { emailNotifSave(false); });
   }
 
   /* ---------- Start ---------- */
