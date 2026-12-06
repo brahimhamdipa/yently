@@ -25,6 +25,8 @@ export default function ProductsPage({ go }) {
   const [subcats, setSubcats] = useState([])
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [shown, setShown] = useState(50)
   const [justAdded, setJustAdded] = useState(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [selCats, setSelCats] = useState([])
@@ -43,6 +45,15 @@ export default function ProductsPage({ go }) {
     loadItemCategories().then(setCategories).catch(() => {})
     loadSubCategories().then(setSubcats).catch(() => {})
   }, [])
+  // Search waits 200ms after the last keystroke before filtering, so
+  // typing does not re-render the whole grid on every letter.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 200)
+    return () => clearTimeout(t)
+  }, [query])
+  // Paging: show 50 at a time; back to the first 50 when the search,
+  // filters or country change.
+  useEffect(() => { setShown(50) }, [debouncedQuery, selCats, selSubs, country])
     // Effective variants per item (see loadItemVariants). Null until loaded:
     // while null, the subcategory filter is skipped (fail open) so a slow
     // load can never empty the list.
@@ -77,7 +88,7 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
     
   const filtered = useMemo(() => {
     if (!countryItems) return []
-    const needle = query.trim().toLowerCase()
+    const needle = debouncedQuery.trim().toLowerCase()
     
     return countryItems.filter(i => {
       // Yently Bags live on their own page (flavor picking happens
@@ -90,7 +101,7 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
       if (selSubs.length > 0 && itemVariants && !(itemVariants[i.id] || []).some(v => selSubs.includes(v.id))) return false
       return true
     })
-    }, [countryItems, query, selCats, selSubs, subcats, itemVariants])
+    }, [countryItems, debouncedQuery, selCats, selSubs, subcats, itemVariants])
 
   const toggle = (list, setList, id) =>
     setList(list.includes(id) ? list.filter(x => x !== id) : [...list, id])
@@ -150,7 +161,7 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
       )}
 
       <div className="grid">
-        {filtered.map(item => {
+        {filtered.slice(0, shown).map(item => {
           const images = item.pics || []
           const out = item.stock !== null && item.stock !== undefined && item.stock <= 0
           const rows = (itemVariants?.[item.id]) || []
@@ -186,6 +197,12 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
           )
         })}
       </div>
+
+      {filtered.length > shown && (
+        <p style={{ textAlign: 'center' }}>
+          <button type="button" onClick={() => setShown(s => s + 50)}>Show more ({filtered.length - shown} more)</button>
+        </p>
+      )}
 
             <ScrollTopButton />
 

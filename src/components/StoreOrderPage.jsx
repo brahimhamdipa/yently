@@ -51,7 +51,7 @@ function ItemCard({ item, rows, onAdded, onOpen }) {
     <div className="card">
       <div className="slideshow">
         {n > 0 ? (
-          <img src={images[idx]} alt={item.name} onClick={() => setZoom(true)} title="Click to enlarge" />
+          <img src={images[idx]} alt={item.name} loading="lazy" onClick={() => setZoom(true)} title="Click to enlarge" />
         ) : (
           <div className="no-photo">No photos yet</div>
         )}
@@ -97,6 +97,8 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
   const [error, setError] = useState('')
 
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [shown, setShown] = useState(50)
 
   const [selCats, setSelCats] = useState([])
   const [selSubs, setSelSubs] = useState([])
@@ -116,6 +118,15 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
   useEffect(() => {
     loadSubCategories().then(setSubcats).catch(() => {})
   }, [])
+  // Search waits 200ms after the last keystroke before filtering, so
+  // typing does not re-render the whole grid on every letter.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 200)
+    return () => clearTimeout(t)
+  }, [query])
+  // Paging: show 50 at a time; back to the first 50 when the search,
+  // filters or store change.
+  useEffect(() => { setShown(50) }, [debouncedQuery, selCats, selSubs, providerId])
   useEffect(() => {
     if (!items) return
     loadItemVariants(items.map(i => i.id)).then(setItemVariants).catch(() => {})
@@ -134,13 +145,13 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
   }, [categories, subcats])
   const filtered = useMemo(() => {
     if (!items) return []
-    const needle = query.trim().toLowerCase()
+    const needle = debouncedQuery.trim().toLowerCase()
     return items.filter(i =>
       (selCats.length === 0 || (i.categories || []).some(c => selCats.includes(c.id))) &&
       (selSubs.length === 0 || !itemVariants || (itemVariants[i.id] || []).some(v => selSubs.includes(v.id))) &&
       (!needle || [i.name, i.description, String(i.price), ...(i.categories || []).map(c => c.label), i.barCode || ''].join(' ').toLowerCase().includes(needle))
   )
-  }, [items, query, selCats, selSubs, itemVariants])
+  }, [items, debouncedQuery, selCats, selSubs, itemVariants])
   const toggle = (list, setList, id) =>
     setList(list.includes(id)? list.filter(x => x!== id): [...list, id])
   const toggleCat = (id) => toggle(selCats, setSelCats, id)
@@ -183,7 +194,7 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
       )}
 
       <div className="grid">
-        {filtered.map(item => (
+        {filtered.slice(0, shown).map(item => (
           <ItemCard
             key={item.id}
             item={item}
@@ -193,6 +204,12 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
           />
         ))}
       </div>
+
+      {filtered.length > shown && (
+        <p style={{ textAlign: 'center' }}>
+          <button type="button" onClick={() => setShown(s => s + 50)}>Show more ({filtered.length - shown} more)</button>
+        </p>
+      )}
 
       {filterOpen && (
         <FilterPopup

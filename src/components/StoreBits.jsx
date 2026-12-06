@@ -25,7 +25,7 @@ export function CardSlideshow({ images, name }) {
     <>
       <div className="slideshow">
         {n > 0 ? (
-          <img src={pics[idx]} alt={name} onClick={() => setZoom(true)} title="Click to enlarge" />
+          <img src={pics[idx]} alt={name} loading="lazy" onClick={() => setZoom(true)} title="Click to enlarge" />
         ) : (
           <div className="no-photo">No photos yet</div>
         )}
