@@ -884,7 +884,7 @@
         (d.description ? '<p class="info">' + esc(d.description) + '</p>' : '') +
         '<span class="price">' + money(d.price) + '</span>' +
         '<span class="stock">about ' + esc(d.duration) + ' min</span>' +
-        '<div class="row"><button data-book="' + d.id + '">Book with this doctor</button></div>' +
+        '<div class="row doc-actions"><button data-book="' + d.id + '">Book with this doctor</button></div>' +
         '</div>';
     });
     h += '</div>';
@@ -915,7 +915,7 @@
       '<span class="field-label">Doctor ' + helpHtml('Pick the doctor you want to see. The fee and visit length are shown next to each name.') + '</span>' +
       '<select id="bk-doctor">' +
       (doctors.length
-        ? doctors.map(function (d) { return '<option value="' + d.id + '"' + (String(pendingBookDoctorId) === String(d.id) ? ' selected' : '') + '>' + esc(d.name) + ' — ' + esc(d.specialty || 'Other') + ' — ' + money(d.price) + '</option>'; }).join('')
+        ? '<option value="">Choose a doctor</option>' + doctors.map(function (d) { return '<option value="' + d.id + '"' + (String(pendingBookDoctorId) === String(d.id) ? ' selected' : '') + '>' + esc(d.name) + ' — ' + esc(d.specialty || 'Other') + ' — ' + money(d.price) + '</option>'; }).join('')
         : '<option value="">No doctors yet</option>') +
       '</select>' +
       '<span class="field-label">Your name ' + helpHtml('Your full name, so the clinic knows who the appointment is for.') + '</span>' +
