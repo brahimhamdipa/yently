@@ -1697,6 +1697,7 @@
   function reportsCell(row, col, hasMoney) {
     var f = REPORTS_COL_FIELD[col] || 'detail';
     var v = row[f];
+    if (f === 'amount' && v === null) return '--';
     if (v === null || v === undefined || v === '') return '';
     if (f === 'amount') {
       var n = Number(v);
@@ -1761,7 +1762,16 @@
     var html = '';
     (rep.tables || []).forEach(function (t) {
       html += '<div class="card"><h3 style="margin-top:0;">' + esc(t.title) + ' — ' + t.count + '</h3>';
-      if (t.has_money) html += '<p><b>' + esc(t.amount_label || 'Total sold') + ': $' + Number(t.revenue || 0).toFixed(2) + '</b></p>';
+      if (t.has_money) {
+        var up = Number(t.unpriced_items || 0);
+        if (up > 0 && Number(t.revenue || 0) === 0) {
+          html += '<p><b>' + esc(t.amount_label || 'Total sold') + ': --</b></p><p class="info">' + up + ' dish' + (up === 1 ? '' : 'es') + ' sold had no price set — the total is confirmed at the restaurant.</p>';
+        } else if (up > 0) {
+          html += '<p><b>' + esc(t.amount_label || 'Total sold') + ': $' + Number(t.revenue || 0).toFixed(2) + ' + --</b></p><p class="info">' + up + ' dish' + (up === 1 ? '' : 'es') + ' sold had no price, so this total is only the priced dishes.</p>';
+        } else {
+          html += '<p><b>' + esc(t.amount_label || 'Total sold') + ': $' + Number(t.revenue || 0).toFixed(2) + '</b></p>';
+        }
+      }
       else if (t.amount_label) html += '<p><b>' + esc(t.amount_label) + ': ' + String(Math.round(Number(t.revenue || 0) * 100) / 100) + '</b></p>';
       var counts = [];
       Object.keys(t.status_counts || {}).forEach(function (k) { counts.push(esc(k) + ': ' + t.status_counts[k]); });
