@@ -932,7 +932,7 @@
       '<span class="stock">' + esc(l.city || '') + (l.zip ? ', ' + esc(l.zip) : '') + '</span>' +
       (specs.length ? '<span class="stock">' + esc(specs.join(' · ')) + '</span>' : '') +
       (l.description ? '<p class="info">' + esc(l.description) + '</p>' : '') +
-      '<div class="row"><button data-view-detail="' + l.id + '">View home</button>' +
+      '<div class="row home-actions"><button data-view-detail="' + l.id + '">View home</button>' +
       '<button class="secondary" data-fav="' + l.id + '">' + (isFav(l.id) ? '♥ Saved' : '♡ Save') + '</button></div>' +
       '</div>';
   }
@@ -1678,7 +1678,7 @@
       '<div style="margin-top:12px;"><h4 style="margin:0 0 6px;">Your add-ons</h4><ul id="setup-addons-active-list" style="margin:0;padding-left:18px;"></ul></div>' +
       '</div>' +
       '<div class="card"><h3>Email notifications</h3>' +
-      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you get an email every time someone asks about a home on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone asks about a home. Yently still gets a copy.') + '</p>' +
+      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you get an email every time someone asks about a home on your page.' : 'Off — you will not get emails when someone asks about a home.') + '</p>' +
       '<div class="row"><button type="button" id="setup-email-notif-on" class="secondary">Turn on</button> <button type="button" id="setup-email-notif-off" class="secondary">Turn off</button></div>' +
       '<p class="info" id="setup-email-notif-out"></p></div>' +
       '<div class="card"><h3>Agency details</h3>' +
@@ -1744,7 +1744,7 @@
        always gets one. */
     var emailNotifInfo = function () {
       var info = $('setup-email-notif-info');
-      if (info) info.textContent = emailNotifOn ? 'On — you get an email every time someone asks about a home on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone asks about a home. Yently still gets a copy.';
+      if (info) info.textContent = emailNotifOn ? 'On — you get an email every time someone asks about a home on your page.' : 'Off — you will not get emails when someone asks about a home.';
       var onBtn = $('setup-email-notif-on');
       var offBtn = $('setup-email-notif-off');
       if (onBtn) onBtn.disabled = emailNotifOn;
@@ -1757,7 +1757,7 @@
       rpc('set_email_notifications', { p_owner_type: 'houses', p_owner_key: SLUG, p_enabled: on, p_u: ownerCreds.u, p_p: ownerCreds.p }).then(function () {
         emailNotifOn = on;
         emailNotifInfo();
-        if (out) out.textContent = on ? 'Email notifications turned on — you will get an email on every inquiry.' : 'Email notifications turned off — you will not get inquiry emails. Yently still gets a copy.';
+        if (out) out.textContent = on ? 'Email notifications turned on — you will get an email on every inquiry.' : 'Email notifications turned off — you will not get inquiry emails.';
       }).catch(function (err) {
         if (out) out.textContent = 'Could not save: ' + err.message;
       });
