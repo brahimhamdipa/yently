@@ -1,5 +1,9 @@
 // Supabase Edge Function: send-notification
-// Sends an email to brahimhamdipa@gmail.com on every submission
+// Sends an email to brahimhamdipa@gmail.com on every submission.
+// (v6, 2026-12-06: shop submissions ALSO email the shop owner — when that
+// shop's email-notifications switch is ON (default) — so the owner can turn
+// their copy off from Setup while Yently's copy always goes out. See the
+// owner-copy block after the main send below.)
 // Deploy: replace the WHOLE file in the Supabase dashboard
 // (Edge Functions -> send-notification), then Deploy.
 // Set secrets: supabase secrets set RESEND_API_KEY=re_xxx NOTIFY_TO=brahimhamdipa@gmail.com
@@ -31,6 +35,7 @@
 //    <pre> JSON dump — that is what this version replaces.)
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")!
 const NOTIFY_TO = Deno.env.get("NOTIFY_TO") ?? "brahimhamdipa@gmail.com"
@@ -326,6 +331,27 @@ function plainEmailHtml(subject: string, table: string, record: Record<string, a
   `.trim()
 }
 
+// Shop-submission tables that get an owner copy (table -> system key used
+// in shop_owner_emails and email_notification_switches). Drafts, purchases,
+// Shop orders, admin mail and Pass Recovery are NOT in this map on purpose:
+// the owner copy is only for submissions a shop owner must act on.
+const SUBMISSION_SYSTEMS: Record<string, string> = {
+  diner_order_fulfilled: "diner",
+  barbershop_booking: "barbers",
+  pos_sale: "pos",
+  dealer_testdrive: "dealer",
+  dealer_tradein: "dealer",
+  employee_time: "employee",
+  bodyshop_estimate: "bodyshop",
+  houses_inquiry: "houses",
+  doctor_booking: "doctor",
+  holiday_booking: "holiday",
+  rentals_booking: "rentals",
+  laundry_order: "laundry",
+  gym_shops: "gym",
+  gym_bookings: "gym",
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } })
@@ -425,7 +451,67 @@ serve(async (req) => {
     })
 
     const data = await res.json()
-    return new Response(JSON.stringify({ ok: true, data }), {
+
+    // --- Owner + Yently copies for shop submissions (v6, 2026-12-06) ---
+    // Rule: every shop submission emails Yently (NOTIFY_TO) and — when the
+    // shop's email-notifications switch is ON (default) — the shop owner.
+    // The main send above already went to `recipient` (to || NOTIFY_TO);
+    // this block sends whichever copy is missing, best-effort, and never
+    // blocks or changes the main send. The switch lives in
+    // email_notification_switches (missing row = ON); the owner address
+    // comes from shop_owner_emails. Drafts, purchases, Shop orders,
+    // admin mail and Pass Recovery (early return above) get no owner copy.
+    let ownerNotified = false
+    let yentlyCopySent = false
+    try {
+      const system = SUBMISSION_SYSTEMS[String(table || "").toLowerCase()]
+      const slug = record && typeof record.slug === "string" ? record.slug : ""
+      if (system && slug) {
+        const sb = createClient(
+          Deno.env.get("SUPABASE_URL")!,
+          Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+        )
+        const { data: ownerRow } = await sb
+          .from("shop_owner_emails")
+          .select("owner_email")
+          .eq("owner_type", system)
+          .eq("owner_key", slug)
+          .maybeSingle()
+        const ownerEmail = String(ownerRow?.owner_email || "").trim()
+        let ownerOn = true
+        const { data: swRow } = await sb
+          .from("email_notification_switches")
+          .select("enabled")
+          .eq("owner_type", system)
+          .eq("owner_key", slug)
+          .maybeSingle()
+        if (swRow && swRow.enabled === false) ownerOn = false
+        const extra: string[] = []
+        if (recipient !== NOTIFY_TO) extra.push(NOTIFY_TO)
+        if (ownerOn && ownerEmail && ownerEmail !== recipient && ownerEmail !== NOTIFY_TO) extra.push(ownerEmail)
+        for (const addr of extra) {
+          const r2 = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${RESEND_API_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: "Yently <onboarding@resend.dev>",
+              to: [addr],
+              subject: subject || `New submission: ${table}`,
+              html,
+            }),
+          })
+          if (r2.ok && addr === ownerEmail) ownerNotified = true
+          if (r2.ok && addr === NOTIFY_TO) yentlyCopySent = true
+        }
+      }
+    } catch {
+      // Owner copy is best-effort; the main send already went out.
+    }
+
+    return new Response(JSON.stringify({ ok: true, data, ownerNotified, yentlyCopySent }), {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
     })
   } catch (e) {
