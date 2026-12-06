@@ -912,7 +912,7 @@
       '<span class="price">' + money(c.price_per_day) + '/day</span>' +
       (specs.length ? '<span class="stock">' + esc(specs.join(' · ')) + '</span>' : '') +
       (c.description ? '<p class="info">' + esc(c.description) + '</p>' : '') +
-      '<div class="row"><button data-book="' + c.id + '">Book this car</button>' +
+      '<div class="row car-actions"><button data-book="' + c.id + '">Book this car</button>' +
       '<button class="small btn-soft" data-details="' + c.id + '" aria-label="View details">→</button></div>' +
       '</div>';
   }
@@ -1066,7 +1066,7 @@
     var h = '<h2>Book a car — ' + esc(rental.name) + '</h2><div class="card direct-help">' +
       '<span class="field-label">Car ' + helpHtml('car') + '</span><select id="bk-car">' +
       (cars.length
-        ? cars.map(function (c) { return '<option value="' + c.id + '">' + esc(carLabel(c)) + (c.plate ? ' (' + esc(c.plate) + ')' : '') + ' — ' + money(c.price_per_day) + '/day</option>'; }).join('')
+        ? '<option value="">Choose a car</option>' + cars.map(function (c) { return '<option value="' + c.id + '">' + esc(carLabel(c)) + (c.plate ? ' (' + esc(c.plate) + ')' : '') + ' — ' + money(c.price_per_day) + '/day</option>'; }).join('')
         : '<option value="">No cars yet</option>') +
       '</select>' +
       '<span class="field-label">Driver ' + helpHtml('driver') + '</span><select id="bk-driver">' +
