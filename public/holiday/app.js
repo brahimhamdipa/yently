@@ -904,7 +904,7 @@
       priceLine +
       (specs.length ? '<span class="stock">' + esc(specs.join(' · ')) + '</span>' : '') +
       (p.description ? '<p class="info">' + esc(p.description) + '</p>' : '') +
-      '<div class="row"><button data-book="' + p.id + '">Book this property</button>' +
+      '<div class="row prop-actions"><button data-book="' + p.id + '">Book this property</button>' +
       '<button class="small btn-soft" data-details="' + p.id + '" aria-label="View details">→</button></div>' +
       '</div>';
   }
@@ -1014,7 +1014,7 @@
       '<div class="note">Pay at the property. Booking here reserves your stay — no payment is taken online. The total is the number of nights times the standard nightly rate. The peak rate shown on a property is for high season — the business confirms the final price with you.</div>' +
       '<span class="field-label">Property ' + helpHtml('property') + '</span><select id="bk-property">' +
       (properties.length
-        ? properties.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' — ' + esc(p.location || '') + ' — ' + money(p.price) + ' / night</option>'; }).join('')
+        ? '<option value="">Choose a property</option>' + properties.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' — ' + esc(p.location || '') + ' — ' + money(p.price) + ' / night</option>'; }).join('')
         : '<option value="">No properties yet</option>') +
       '</select>' +
       '<span class="field-label">Your name ' + helpHtml('name') + '</span><input id="bk-name" type="text" placeholder="Full name">' +
