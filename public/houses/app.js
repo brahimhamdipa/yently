@@ -581,6 +581,7 @@
   var clearInqConfirm = false; // true while the clear-all-inquiries confirmation is open
   var viewHomeId = null; // inquiry id whose home is open in the Inquiries list
   var bookingsErr = ''; // last inquiries error, shown inline above the list
+  var inqSearch = ''; // inquiries search text, kept while typing
   var delConfirmId = null; // listing id awaiting an in-page delete confirmation
   var slideIdx = {}; // listing id -> current slideshow picture index
   var detailListingId = null; // listing id shown in the details popup
@@ -1263,7 +1264,10 @@
     var el = $('view-inquiries');
     if (!house) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Inquiries', renderInquiries); return; }
-    el.innerHTML = '<h2>Inquiries — ' + esc(house.name) + '</h2><p class="info">Questions about homes refresh on their own every few seconds.</p><div id="bookings-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Inquiries — ' + esc(house.name) + '</h2><p class="info">Questions about homes refresh on their own every few seconds.</p>' +
+      '<div class="card search-bar"><input id="inq-search" type="text" placeholder="Search inquiries by name, phone, email, home or anything\u2026" value="' + esc(inqSearch) + '"></div>' +
+      '<div id="bookings-list"><p class="info">Loading…</p></div>';
+    $('inq-search').addEventListener('input', function (e) { inqSearch = e.target.value; renderBookingsList(); });
     loadBookings().catch(function (e) {
       var l = $('bookings-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1380,6 +1384,14 @@
     if (!el) return;
     if (viewHomeId != null && !bookings.some(function (b) { return b.id === viewHomeId; })) viewHomeId = null;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No inquiries yet.</p></div>'; return; }
+    var q = inqSearch.trim().toLowerCase();
+    var shown = !q ? bookings : bookings.filter(function (b) {
+      var d = b.data || {};
+      var hay = [b.id, d.name, d.phone, d.email, d.listing, d.message, b.status, fmtDT(b.created_at)]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No inquiries match that search.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
     var stayingCount = bookings.length - finishedCount;
@@ -1389,7 +1401,7 @@
     } else if (bookings.length) {
       h += '<div class="row"><button class="small danger" data-clear-inq>Clear all inquiries</button></div>';
     }
-    bookings.forEach(function (b) {
+    shown.forEach(function (b) {
       var actions = '';
       var viewBtn = '<button class="small" data-view-home="' + b.id + '">' + (viewHomeId === b.id ? 'Hide home' : 'View home') + '</button>';
       if (cancelConfirmId === b.id) {
