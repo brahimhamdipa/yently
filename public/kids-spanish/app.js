@@ -955,7 +955,7 @@
       '<div style="margin-top:12px;"><h4 style="margin:0 0 6px;">Your add-ons</h4><ul id="setup-addons-active-list" style="margin:0;padding-left:18px;"></ul></div>' +
       '</div>' +
       '<div class="card"><h3>Email notifications</h3>' +
-      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you will get emails about student activity when they start. Right now this school only sends draft emails to Yently.' : 'Off — you will not get emails about student activity. Right now this school only sends draft emails to Yently.') + '</p>' +
+      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you will get emails about student activity when they start.' : 'Off — you will not get emails about student activity.') + '</p>' +
       '<div class="row"><button type="button" id="setup-email-notif-on" class="secondary">Turn on</button> <button type="button" id="setup-email-notif-off" class="secondary">Turn off</button></div>' +
       '<p class="info" id="setup-email-notif-out"></p></div>' +
       '<h2>Words</h2><div class="card"><p class="info">Each word has a Spanish word and its English meaning. At least 4 words are needed to play the games.</p>' +
@@ -1183,7 +1183,7 @@
        always gets one. */
     var emailNotifInfo = function () {
       var info = $('setup-email-notif-info');
-      if (info) info.textContent = emailNotifOn ? 'On — you will get emails about student activity when they start. Right now this school only sends draft emails to Yently.' : 'Off — you will not get emails about student activity. Right now this school only sends draft emails to Yently.';
+      if (info) info.textContent = emailNotifOn ? 'On — you will get emails about student activity when they start.' : 'Off — you will not get emails about student activity.';
       var onBtn = $('setup-email-notif-on');
       var offBtn = $('setup-email-notif-off');
       if (onBtn) onBtn.disabled = emailNotifOn;
