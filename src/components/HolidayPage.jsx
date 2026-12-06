@@ -107,7 +107,7 @@ export default function HolidayPage({ go }) {
 
       {demoOpen && <DemoInterestPopup systemName="Holiday rentals page" onClose={() => setDemoOpen(false)} />}
 
-      <form className="form-card wide" onSubmit={handleSubmit}>
+      <form className="form-card" onSubmit={handleSubmit}>
         <h3>Get your holiday rentals online</h3>
         <div className="row">
           <input required placeholder="Your name" value={form.name} onChange={set('name')} />

@@ -105,7 +105,7 @@ export default function PosPage({ go }) {
 
       {demoOpen && <DemoInterestPopup systemName="Point of sale page" onClose={() => setDemoOpen(false)} />}
 
-      <form className="form-card wide" onSubmit={handleSubmit}>
+      <form className="form-card" onSubmit={handleSubmit}>
         <h3>Get your point of sale</h3>
         <div className="row">
           <input required placeholder="Your name" value={form.name} onChange={set('name')} />

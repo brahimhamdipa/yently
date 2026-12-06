@@ -193,7 +193,7 @@ function CarCard({ car, seller, onDetails, onInterested }) {
         {car.mileage && <p>{fmtNum(car.mileage)} miles</p>}
         {car.description && <p className="car-desc desc-clamp">{car.description}</p>}
         {car.price && <p className="price">${fmtNum(car.price)}</p>}
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="item-actions">
           <button onClick={() => onDetails(car)} style={{ flex: 1, background: '#e5e7eb', color: '#111827' }}>View details</button>
           <button onClick={() => onInterested(car)} style={{ flex: 1 }}>I'm interested</button>
         </div>

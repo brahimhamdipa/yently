@@ -104,7 +104,7 @@ export default function HousesPage({ go }) {
 
       {demoOpen && <DemoInterestPopup systemName="Houses page" onClose={() => setDemoOpen(false)} />}
 
-      <form className="form-card wide" onSubmit={handleSubmit}>
+      <form className="form-card" onSubmit={handleSubmit}>
         <h3>Get your houses online</h3>
         <div className="row">
           <input required placeholder="Your name" value={form.name} onChange={set('name')} />

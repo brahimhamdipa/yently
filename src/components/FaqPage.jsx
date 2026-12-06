@@ -5,7 +5,7 @@ import { useState } from 'react'
 // DATA-DRIVEN: to add a question, add one { q, a } row to the right
 // section below. `a` is one paragraph, or an array of paragraphs.
 // Answers are written as if it is January (launch — everything working).
-// No new CSS: hero-card + form-card wide, like GuidesPage.
+// No new CSS: hero-card + form-card, like GuidesPage.
 
 const FAQ_SECTIONS = [
   {
@@ -257,7 +257,7 @@ export default function FaqPage({ go }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
         {FAQ_SECTIONS.map((section, si) => (
-          <div className="form-card wide" key={section.title}>
+          <div className="form-card" key={section.title}>
             <h3>{section.title}</h3>
             {section.items.map((item, qi) => {
               const key = `${si}-${qi}`
@@ -281,7 +281,7 @@ export default function FaqPage({ go }) {
           </div>
         ))}
 
-        <div className="form-card wide">
+        <div className="form-card">
           <h3>Still have a question?</h3>
           <p>Ask us anything — feedback, a problem, or just a question. We read every message and usually reply by email within 24 hours.</p>
           <button type="button" onClick={() => go && go('contact-us')}>Contact Us</button>

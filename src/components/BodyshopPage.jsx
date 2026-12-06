@@ -109,7 +109,7 @@ export default function BodyshopPage({ go }) {
 
       {demoOpen && <DemoInterestPopup systemName="Bodyshop management" onClose={() => setDemoOpen(false)} />}
 
-      <form className="form-card wide" onSubmit={handleSubmit}>
+      <form className="form-card" onSubmit={handleSubmit}>
         <h3>Get your bodyshop online</h3>
         <div className="row">
           <input required placeholder="Your name" value={form.name} onChange={set('name')} />
