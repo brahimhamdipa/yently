@@ -1001,18 +1001,35 @@
       '<div class="table-wrap"><table class="data"><thead><tr><th>Job no.</th><th>Customer</th><th>Vehicle</th><th>Insurer</th><th>Estimate no.</th><th>Total</th><th>Status</th><th></th></tr></thead>' +
       '<tbody id="jobs-rows"></tbody></table></div>' +
       '<div class="card"><h3>Add a job</h3>' +
-      '<label>Customer</label><input id="job-customer" type="text">' +
+      '<label>Customer</label><input id="job-customer" type="text" list="job-customer-list" placeholder="Type a name or pick a customer…">' +
+      '<datalist id="job-customer-list">' + (shopData.customers || []).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('') + '</datalist>' +
+      '<label>Phone</label><input id="job-phone" type="tel">' +
+      '<label>Email</label><input id="job-email" type="email">' +
       '<label>Vehicle</label><input id="job-vehicle" type="text">' +
       '<label>Insurer</label><input id="job-insurer" type="text">' +
       '<label>Estimate no. (optional)</label><input id="job-estimate" type="text" placeholder="EST-101">' +
       '<label>Total ($)</label><input id="job-total" type="number" min="0" step="0.01" inputmode="decimal">' +
       '<label>Status</label><select id="job-status">' + jobStatusOptions('In progress') + '</select>' +
       '<div class="row"><button id="job-add">Add job</button></div>' +
+      '<p class="info">Pick a customer from the list to fill in their phone, email, vehicle and insurer.</p>' +
       '<p class="error" id="job-err" hidden></p></div>';
     renderJobsRows();
     $('jobs-search').addEventListener('input', function (e) { jobsSearch = e.target.value; renderJobsRows(); });
     $('jobs-status').addEventListener('change', function (e) { jobsStatus = e.target.value; renderJobsRows(); });
     $('job-add').addEventListener('click', addJob);
+    /* Picking a registered customer fills the contact and vehicle
+       fields from their customer record. Typing a name that matches
+       no customer leaves the fields alone, so a new name can still
+       be typed in with its own details. */
+    $('job-customer').addEventListener('input', function (e) {
+      var typed = e.target.value.trim().toLowerCase();
+      var match = (shopData.customers || []).filter(function (c) { return (c.name || '').trim().toLowerCase() === typed; })[0];
+      if (!match) return;
+      $('job-phone').value = match.phone || '';
+      $('job-email').value = match.email || '';
+      $('job-vehicle').value = match.vehicle || '';
+      $('job-insurer').value = match.insurer || '';
+    });
     el.querySelectorAll('[data-clear-jobs]').forEach(function (b) {
       b.addEventListener('click', function () { clearJobsConfirm = true; jobsErr = ''; renderJobs(); });
     });
