@@ -1218,13 +1218,15 @@
       '<div class="table-wrap"><table class="data"><thead><tr><th>Estimate no.</th><th>Customer</th><th>Vehicle</th><th>Parts</th><th>Labour</th><th>Total</th><th>Status</th><th>Note</th><th></th></tr></thead>' +
       '<tbody id="est-rows"></tbody></table></div>' +
       '<div class="card" id="est-form"><h3>' + (editing ? 'Edit estimate — ' + esc(editing.number) : 'Add an estimate') + '</h3>' +
-      '<label>Customer</label><input id="est-customer" type="text" value="' + esc(editing ? editing.customer : '') + '">' +
+      '<label>Customer</label><input id="est-customer" type="text" list="est-customer-list" placeholder="Type a name or pick a customer\u2026" value="' + esc(editing ? editing.customer : '') + '">' +
+      '<datalist id="est-customer-list">' + (shopData.customers || []).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('') + '</datalist>' +
       '<label>Vehicle</label><input id="est-vehicle" type="text" value="' + esc(editing ? editing.vehicle : '') + '">' +
       '<label>Parts ($)</label><input id="est-parts" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(editing ? editing.parts : '') + '">' +
       '<label>Labour ($)</label><input id="est-labour" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(editing ? editing.labour : '') + '">' +
       '<label>Note</label><input id="est-note" type="text" value="' + esc(editing ? editing.note : '') + '">' +
       '<div class="row"><button id="est-add">' + (editing ? 'Save changes' : 'Add estimate') + '</button>' +
       (editing ? '<button id="est-cancel" class="secondary">Cancel</button>' : '') + '</div>' +
+      '<p class="info">Pick a customer from the list to fill in their vehicle.</p>' +
       '<p class="error" id="est-err" hidden></p></div>';
     renderEstimatesRows();
     $('est-search').addEventListener('input', function (e) { estSearch = e.target.value; renderEstimatesRows(); });
@@ -1269,6 +1271,16 @@
         })
         .then(function () { renderEstimates(); })
         .catch(function (e) { err.hidden = false; err.textContent = 'Error: ' + e.message; });
+    });
+    /* Picking a registered customer fills the vehicle from their
+       customer record. Typing a name that matches no customer leaves
+       the field alone, so a new name can still be typed in with its
+       own vehicle. (Estimates carry no insurer/phone/email fields.) */
+    $('est-customer').addEventListener('input', function (e) {
+      var typed = e.target.value.trim().toLowerCase();
+      var match = (shopData.customers || []).filter(function (c) { return (c.name || '').trim().toLowerCase() === typed; })[0];
+      if (!match) return;
+      $('est-vehicle').value = match.vehicle || '';
     });
     if (editing) $('est-cancel').addEventListener('click', function () { estEditId = null; renderEstimates(); });
   }
@@ -1734,7 +1746,7 @@
       '<div style="margin-top:12px;"><h4 style="margin:0 0 6px;">Your add-ons</h4><ul id="setup-addons-active-list" style="margin:0;padding-left:18px;"></ul></div>' +
       '</div>' +
       '<div class="card"><h3>Email notifications</h3>' +
-      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you get an email every time someone asks for an estimate on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone asks for an estimate. Yently still gets a copy.') + '</p>' +
+      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you get an email every time someone asks for an estimate on your page.' : 'Off — you will not get emails when someone asks for an estimate.') + '</p>' +
       '<div class="row"><button type="button" id="setup-email-notif-on" class="secondary">Turn on</button> <button type="button" id="setup-email-notif-off" class="secondary">Turn off</button></div>' +
       '<p class="info" id="setup-email-notif-out"></p></div>' +
       '<div class="card"><h3>Business details</h3>' +
@@ -1768,7 +1780,7 @@
        always gets one. */
     var emailNotifInfo = function () {
       var info = $('setup-email-notif-info');
-      if (info) info.textContent = emailNotifOn ? 'On — you get an email every time someone asks for an estimate on your page. Yently always gets a copy too.' : 'Off — you will not get emails when someone asks for an estimate. Yently still gets a copy.';
+      if (info) info.textContent = emailNotifOn ? 'On — you get an email every time someone asks for an estimate on your page.' : 'Off — you will not get emails when someone asks for an estimate.';
       var onBtn = $('setup-email-notif-on');
       var offBtn = $('setup-email-notif-off');
       if (onBtn) onBtn.disabled = emailNotifOn;
@@ -1781,7 +1793,7 @@
       rpc('set_email_notifications', { p_owner_type: 'bodyshop', p_owner_key: SLUG, p_enabled: on, p_u: ownerCreds.u, p_p: ownerCreds.p }).then(function () {
         emailNotifOn = on;
         emailNotifInfo();
-        if (out) out.textContent = on ? 'Email notifications turned on — you will get an email on every estimate.' : 'Email notifications turned off — you will not get estimate emails. Yently still gets a copy.';
+        if (out) out.textContent = on ? 'Email notifications turned on — you will get an email on every estimate.' : 'Email notifications turned off — you will not get estimate emails.';
       }).catch(function (err) {
         if (out) out.textContent = 'Could not save: ' + err.message;
       });
