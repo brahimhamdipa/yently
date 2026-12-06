@@ -943,7 +943,12 @@
       el.innerHTML = '<h2>Log Time</h2><div class="card"><p class="info">No employees yet — the owner adds staff in Setup.</p></div>';
       return;
     }
-    var opts = list.map(function (s) {
+    /* "Choose your name" first, so the list opens empty — nobody is
+       pre-selected and nobody can log time as the first employee by
+       accident. Same pattern as the Dealer Test Drive form. Coming
+       from an Employees card still pre-selects that employee
+       (logEmployeeCode), since the matching option carries selected. */
+    var opts = '<option value="">Choose your name</option>' + list.map(function (s) {
       return '<option value="' + esc(s.code || '') + '"' + (String(logEmployeeCode) === String(s.code) ? ' selected' : '') + '>' +
         esc(s.name) + ' (' + esc(s.code || '') + ')</option>';
     }).join('');
