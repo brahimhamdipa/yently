@@ -90,6 +90,7 @@
   var cleanLinkSlug = ''; // the school's live clean-link word, fetched on demand for the "Your live link" line
   var addonsSelected = ''; // the add-on whose details panel is open ('' = none)
   var brandingRemoved = false; // the "Powered by YENTLY.com" banners are off for this school — for the Add-ons section (branding_removed, fetched in openSetup)
+  var emailNotifOn = true; // email notifications to the owner: ON unless the owner switched them off in Setup (email_notifications_enabled, fetched in openSetup; any failure leaves them on — Yently's own copy is never gated by this switch)
   var studentLimit = 3; // students included in the plan (3) + paid extra kids; fetched in openSetup, falls back to 3
   var ownerCreds = null; // {u, p} in memory only, never stored
   var teacherPass = null; // teacher password in memory only, never stored
@@ -882,6 +883,14 @@
         brandingRemoved = (on === true);
       }).catch(function () { brandingRemoved = false; });
     }).then(function () {
+      /* Email notifications switch: whether the owner gets an email
+         on student activity (email_notifications_enabled). Fail OPEN:
+         any failure leaves them on, so a failed check never silences
+         the owner. Yently's own copy is not gated by this switch. */
+      return rpc('email_notifications_enabled', { p_owner_type: 'kids-science', p_owner_key: SLUG }).then(function (on) {
+        emailNotifOn = (on !== false);
+      }).catch(function () { emailNotifOn = true; });
+    }).then(function () {
       renderSetup();
     }).catch(function () {
       el.innerHTML = '<h2>Setup</h2><div class="card"><p class="error">Could not load your draft. Please try again in a moment.</p></div>';
@@ -925,6 +934,10 @@
       '<div id="setup-addons-details" style="margin-top:12px;"></div>' +
       '<div style="margin-top:12px;"><h4 style="margin:0 0 6px;">Your add-ons</h4><ul id="setup-addons-active-list" style="margin:0;padding-left:18px;"></ul></div>' +
       '</div>' +
+      '<div class="card"><h3>Email notifications</h3>' +
+      '<p class="info" id="setup-email-notif-info">' + (emailNotifOn ? 'On — you will get emails about student activity when they start. Right now this school only sends draft emails to Yently.' : 'Off — you will not get emails about student activity. Right now this school only sends draft emails to Yently.') + '</p>' +
+      '<div class="row"><button type="button" id="setup-email-notif-on" class="secondary">Turn on</button> <button type="button" id="setup-email-notif-off" class="secondary">Turn off</button></div>' +
+      '<p class="info" id="setup-email-notif-out"></p></div>' +
       '<h2>Topics</h2><div id="setup-topics"></div>' +
       '<button id="setup-add-topic" class="secondary">+ Add topic</button>' +
       '<div class="row" style="margin-top:16px"><button id="setup-save" class="secondary">Save draft</button>' +
@@ -1216,6 +1229,33 @@
         out.innerHTML = '<p class="error">Could not upload: ' + esc(err.message) + '</p>';
       });
     });
+    /* Email notifications: On/Off saved on their own — not part of
+       the school draft. The switch only gates the owner's copy; Yently
+       always gets one. */
+    var emailNotifInfo = function () {
+      var info = $('setup-email-notif-info');
+      if (info) info.textContent = emailNotifOn ? 'On — you will get emails about student activity when they start. Right now this school only sends draft emails to Yently.' : 'Off — you will not get emails about student activity. Right now this school only sends draft emails to Yently.';
+      var onBtn = $('setup-email-notif-on');
+      var offBtn = $('setup-email-notif-off');
+      if (onBtn) onBtn.disabled = emailNotifOn;
+      if (offBtn) offBtn.disabled = !emailNotifOn;
+    };
+    emailNotifInfo();
+    var emailNotifSave = function (on) {
+      var out = $('setup-email-notif-out');
+      if (out) out.textContent = 'Saving…';
+      rpc('set_email_notifications', { p_owner_type: 'kids-science', p_owner_key: SLUG, p_enabled: on, p_u: ownerCreds.u, p_p: ownerCreds.p }).then(function () {
+        emailNotifOn = on;
+        emailNotifInfo();
+        if (out) out.textContent = on ? 'Email notifications turned on — you will get emails about student activity when they start.' : 'Email notifications turned off — you will not get student activity emails.';
+      }).catch(function (err) {
+        if (out) out.textContent = 'Could not save: ' + err.message;
+      });
+    };
+    var emailOnBtn = $('setup-email-notif-on');
+    if (emailOnBtn) emailOnBtn.addEventListener('click', function () { emailNotifSave(true); });
+    var emailOffBtn = $('setup-email-notif-off');
+    if (emailOffBtn) emailOffBtn.addEventListener('click', function () { emailNotifSave(false); });
   }
 
   /* ---------- Start ---------- */
