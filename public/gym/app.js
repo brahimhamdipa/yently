@@ -992,14 +992,14 @@
   }
   function classCardHtml(c) {
     var tr = trainerName(c);
-    return '<div class="item-card">' +
+    return '<div class="item-card class-card">' +
       '<h3>' + esc(c.name) + '</h3>' +
       '<span class="cat">' + esc(c.day || '') + ' · ' + esc(c.time || '') + '</span>' +
       (tr ? '<span class="info">Trainer: ' + esc(tr) + '</span>' : '') +
       '<span class="info">Capacity ' + esc(c.capacity != null ? c.capacity : '—') + '</span>' +
       '<span class="price">' + esc(classPriceLabel(c)) + '</span>' +
       (c.description ? '<p class="info">' + esc(c.description) + '</p>' : '') +
-      (addUnlocked() ? '<div class="row"><button class="small" data-add-class="' + esc(c.id) + '">Add</button></div>' : '') +
+      (addUnlocked() ? '<div class="row class-actions"><button class="small" data-add-class="' + esc(c.id) + '">Add</button></div>' : '') +
       '</div>';
   }
   function renderClasses() {
@@ -1017,20 +1017,20 @@
     }
     var plans = gym.plans || [];
     if (plans.length) {
-      h += '<h3>Membership plans</h3><div class="item-grid">';
+      h += '<div class="gym-sec gym-plans"><h3 class="sec-title">Membership plans</h3><div class="item-grid">';
       plans.forEach(function (p) {
-        h += '<div class="item-card"><h3>' + esc(p.name) + '</h3>' +
+        h += '<div class="item-card plan-card"><h3>' + esc(p.name) + '</h3>' +
           '<span class="price">' + money(p.price) + '</span>' +
           (p.duration ? '<span class="cat">' + esc(p.duration) + '</span>' : '') +
           (p.description ? '<p class="info">' + esc(p.description) + '</p>' : '') +
-          (addUnlocked() ? '<div class="row"><button class="small" data-add-plan="' + esc(p.id) + '">Add</button></div>' : '') +
+          (addUnlocked() ? '<div class="row plan-actions"><button class="small" data-add-plan="' + esc(p.id) + '">Add</button></div>' : '') +
           '</div>';
       });
-      h += '</div>';
+      h += '</div></div>';
     }
     var classes = sortedClasses(gym.classes || []);
     if (classes.length) {
-      h += '<h3>Class schedule</h3>';
+      h += '<div class="gym-sec gym-schedule"><h3 class="sec-title">Class schedule</h3>';
       var days = [];
       var byDay = {};
       classes.forEach(function (c) {
@@ -1039,18 +1039,19 @@
         byDay[d].push(c);
       });
       days.forEach(function (d) {
-        h += '<h3>' + esc(d) + '</h3><div class="item-grid">';
+        h += '<h3 class="day-head">' + esc(d) + '</h3><div class="item-grid">';
         byDay[d].forEach(function (c) { h += classCardHtml(c); });
         h += '</div>';
       });
+      h += '</div>';
     } else {
       h += '<div class="card"><p class="info">No classes scheduled yet — the owner adds classes in Setup.</p></div>';
     }
     var trainers = gym.trainers || [];
     if (trainers.length) {
-      h += '<h3>Trainers</h3><div class="item-grid">';
+      h += '<div class="gym-sec gym-trainers"><h3 class="sec-title">Trainers</h3><div class="item-grid">';
       trainers.forEach(function (t) {
-        h += '<div class="item-card">' +
+        h += '<div class="item-card trainer-card">' +
           (t.photo ? '<img class="trainer-photo" src="' + esc(t.photo) + '" alt="' + esc(t.name) + '">' : '') +
           '<h3>' + esc(t.name) + '</h3>' +
           (t.specialty ? '<span class="cat">' + esc(t.specialty) + '</span>' : '') +
@@ -1058,7 +1059,7 @@
           (t.bio ? '<p class="info">' + esc(t.bio) + '</p>' : '') +
           '</div>';
       });
-      h += '</div>';
+      h += '</div></div>';
     }
     h += '<div class="card"><p class="info">Want to join? Pick a plan on the <b>Join</b> tab, or book a single class from the <b>Book a class</b> tab. You pay at the gym — nothing is charged online.' + (addUnlocked() ? ' Tap <b>Add</b> on any plan or class to jump straight to the form with it picked.' : '') + '</p></div>';
     /* Ordering (the Add buttons above) needs the employee password when
@@ -1076,17 +1077,13 @@
     el.querySelectorAll('[data-add-plan]').forEach(function (b) {
       b.addEventListener('click', function () {
         joinPresetPlan = b.getAttribute('data-add-plan');
-        show('join');
-        var sel = $('j-plan');
-        if (sel) sel.value = joinPresetPlan;
+        show('join'); // renderJoin pre-selects the plan and clears the preset
       });
     });
     el.querySelectorAll('[data-add-class]').forEach(function (b) {
       b.addEventListener('click', function () {
         bookPresetClass = b.getAttribute('data-add-class');
-        show('book');
-        var sel = $('b-class');
-        if (sel) sel.value = bookPresetClass;
+        show('book'); // renderBook pre-selects the class and clears the preset
       });
     });
     var orderGo = $('order-go');
@@ -1180,6 +1177,7 @@
     var h = '<h2>Book a class — ' + esc(gym.name) + '</h2><div class="card direct-help">' +
       '<span class="field-label">Class ' + helpHtml('cls') + '</span><select id="b-class">';
     if (!classes.length) h += '<option value="">No classes yet</option>';
+    else h += '<option value="">Choose a class</option>';
     classes.forEach(function (c) {
       h += '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.day || '') + ' ' + esc(c.time || '') + (trainerName(c) ? ' with ' + esc(trainerName(c)) : '') + ' — ' + esc(classPriceLabel(c)) + '</option>';
     });
