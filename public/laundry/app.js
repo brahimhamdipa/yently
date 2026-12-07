@@ -1260,6 +1260,9 @@
       var d = b.data || {};
       var hay = [refOf(b.id), b.status, fmtDT(b.created_at), orderItemsSummary(d), orderDetails(b).replace(/<[^>]+>/g, ' '), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
         .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      /* Whole amounts display without decimals ($5), so also index the
+         two-decimal form ($5.00) for search. */
+      hay += ' ' + hay.replace(/\$([\d,]+)(?!\.\d)/g, function (m, n) { return '$' + Number(n.replace(/,/g, '')).toFixed(2); });
       return hay.indexOf(q) !== -1;
     });
     if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No orders match that search.</p></div>'; return; }
