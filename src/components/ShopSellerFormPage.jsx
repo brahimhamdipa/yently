@@ -527,7 +527,7 @@ export default function ShopSellerFormPage({ go }) {
           <input required placeholder="Password" type="password" autoComplete="current-password" value={creds.password} onChange={e => setCreds({ ...creds, password: e.target.value })} />
           <button type="submit" disabled={loggingIn}>{loggingIn ? 'Checking...' : 'Log in'}</button>
           {loginMsg && <p className="status">{loginMsg}</p>}
-          <p className="hint">Don't have a username yet? Ask Yently for one — the admin creates it in Admin → menu 1 → Shop → Stores.</p>
+          <p className="hint">Don't have a username yet? Ask Yently for one.</p>
           <div style={{ textAlign: 'center', marginTop: 16 }}>
             <button type="button" onClick={() => go('shop-seller-soon')} style={{ background: '#f5c542', color: '#161d44', fontWeight: 700 }}>Become a Yently Shop Seller</button>
             <p className="hint">Seller logins open soon — tap to see what's coming.</p>
