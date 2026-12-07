@@ -924,7 +924,7 @@
       '<label>Date</label><input id="bk-date" type="date" value="' + today + '">' +
       '<label>Time</label><input id="bk-time" type="time">' +
       '<label>Note (optional)</label><input id="bk-note" type="text">' +
-      '<div class="row"><button id="bk-go">Book appointment</button></div>' +
+      '<div class="row"><button id="bk-go">Book appointment</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<div id="bk-out" style="margin-top:12px"></div></div>';
     el.innerHTML = html;
     var search = $('book-search');
@@ -961,6 +961,16 @@
       }).catch(function (err) {
         out.innerHTML = '<p class="error">Could not book: ' + esc(err.message) + ' Please try again.</p>';
       });
+    });
+    $('bk-clear').addEventListener('click', function () {
+      $('bk-name').value = '';
+      $('bk-phone').value = '';
+      $('bk-email').value = '';
+      $('bk-service').selectedIndex = 0;
+      $('bk-date').value = today;
+      $('bk-time').value = '';
+      $('bk-note').value = '';
+      $('bk-out').innerHTML = '';
     });
   }
 
