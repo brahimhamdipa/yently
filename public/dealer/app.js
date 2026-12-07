@@ -579,6 +579,7 @@
   var delBookingId = null; // booking id awaiting an in-page delete confirmation
   var clearBookingsConfirm = false; // true while the clear-all-bookings confirm is showing
   var bookingsErr = ''; // last bookings error, shown inline above the list
+  var bkSearch = ''; // list search text, kept while typing
   var delConfirmId = null; // vehicle id awaiting an in-page delete confirmation
   var vehicleSearch = ''; // public vehicles search text, kept while typing
   var slideIdx = {}; // vehicle id -> current slideshow picture index
@@ -1197,7 +1198,8 @@
     var el = $('view-bookings');
     if (!dealer) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Bookings', renderBookings); return; }
-    el.innerHTML = '<h2>Bookings — ' + esc(dealer.name) + '</h2><p class="info">Test drives and trade-in requests refresh on their own every few seconds.</p><div id="bookings-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Bookings — ' + esc(dealer.name) + '</h2><p class="info">Test drives and trade-in requests refresh on their own every few seconds.</p><div class="card search-bar"><input id="bk-search" type="text" placeholder="Search bookings by name, phone, email, car or anything\u2026" value="' + esc(bkSearch) + '"></div><div id="bookings-list"><p class="info">Loading…</p></div>';
+    $('bk-search').addEventListener('input', function (e) { bkSearch = e.target.value; renderBookingsList(); });
     loadBookings().catch(function (e) {
       var l = $('bookings-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1224,6 +1226,14 @@
     var el = $('bookings-list');
     if (!el) return;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No bookings yet.</p></div>'; return; }
+    var q = bkSearch.trim().toLowerCase();
+    var shown = !q ? bookings : bookings.filter(function (b) {
+      var d = b.data || {};
+      var hay = [b.kind, (b.kind === 'tradein' ? 'Trade-in' : 'Test drive'), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No bookings match that search.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
     var stayingCount = bookings.length - finishedCount;
@@ -1234,7 +1244,7 @@
     } else {
       h += '<div class="row"><button class="small danger" data-clear>Clear all bookings</button></div>';
     }
-    bookings.forEach(function (b) {
+    shown.forEach(function (b) {
       var kindLabel = b.kind === 'tradein' ? 'Trade-in' : 'Test drive';
       h += '<div class="card"><h3>' + kindLabel + ' #' + esc(b.id) +
         (b.status && b.status !== 'active' ? ' <span class="voided">(' + esc(b.status) + ')</span>' : '') + '</h3>' +
