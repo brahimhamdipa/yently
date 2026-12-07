@@ -576,6 +576,7 @@
   var doctorEditId = null; // doctor being edited in Setup, null = adding
   var cancelConfirmId = null; // booking id awaiting an in-page cancel confirmation
   var bookingsErr = ''; // last bookings error, shown inline above the list
+  var bkSearch = ''; // list search text, kept while typing
   var delBookingId = null; // booking id awaiting an in-page delete confirmation
   var clearBookingsConfirm = false; // true while the clear-all bookings confirmation is showing
   var delConfirmId = null; // doctor id awaiting an in-page delete confirmation
@@ -1015,7 +1016,8 @@
     var el = $('view-bookings');
     if (!clinic) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Bookings', renderBookings); return; }
-    el.innerHTML = '<h2>Bookings — ' + esc(clinic.name) + '</h2><p class="info">Appointments refresh on their own every few seconds.</p><div id="bookings-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Bookings — ' + esc(clinic.name) + '</h2><p class="info">Appointments refresh on their own every few seconds.</p><div class="card search-bar"><input id="bk-search" type="text" placeholder="Search appointments by name, phone, email, doctor or anything\u2026" value="' + esc(bkSearch) + '"></div><div id="bookings-list"><p class="info">Loading…</p></div>';
+    $('bk-search').addEventListener('input', function (e) { bkSearch = e.target.value; renderBookingsList(); });
     loadBookings().catch(function (e) {
       var l = $('bookings-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1036,6 +1038,14 @@
     var el = $('bookings-list');
     if (!el) return;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No bookings yet.</p></div>'; return; }
+    var q = bkSearch.trim().toLowerCase();
+    var shown = !q ? bookings : bookings.filter(function (b) {
+      var d = b.data || {};
+      var hay = ['AP-' + b.id, 'AP-' + String(b.id).padStart(6, '0'), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No appointments match that search.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'done' || b.status === 'cancelled'; }).length;
     var stayingCount = bookings.length - finishedCount;
@@ -1045,7 +1055,7 @@
     } else {
       h += '<div class="row"><button class="small danger" data-clear-bookings>Clear all appointments</button></div>';
     }
-    bookings.forEach(function (b) {
+    shown.forEach(function (b) {
       var delBtn = (delBookingId === b.id
         ? '<span><b>Delete this appointment?</b> <button class="small danger" data-del-booking-yes="' + b.id + '" data-kind="appointment">Yes, delete</button> <button class="small secondary" data-del-booking-no="' + b.id + '">Keep it</button></span>'
         : '<button class="small danger" data-del-booking="' + b.id + '">Delete</button>');
