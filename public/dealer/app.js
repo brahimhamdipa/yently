@@ -1077,7 +1077,7 @@
       '<label>Mileage</label><input id="tr-mileage" type="number" min="0" step="1" inputmode="numeric" placeholder="Miles on the car">' +
       '<label>Condition</label><select id="tr-condition"><option value="Excellent">Excellent</option><option value="Good" selected>Good</option><option value="Fair">Fair</option></select>' +
       '<label>Message (optional)</label><textarea id="tr-message" placeholder="Anything else about the car?"></textarea>' +
-      '<div class="row"><button id="tr-go">Send valuation request</button></div>' +
+      '<div class="row"><button id="tr-go">Send valuation request</button><button id="tr-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="tr-err" hidden></p>' +
       '<div id="tr-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -1106,6 +1106,12 @@
         err.textContent = 'Error: ' + e.message;
       });
     });
+    $('tr-clear').addEventListener('click', function () {
+      ['tr-name', 'tr-phone', 'tr-email', 'tr-make', 'tr-model', 'tr-year', 'tr-mileage', 'tr-message'].forEach(function (id) { $(id).value = ''; });
+      $('tr-condition').value = 'Good';
+      $('tr-err').hidden = true;
+      $('tr-out').innerHTML = '';
+    });
   }
 
   /* ---------- Finance (public calculator, no database) ---------- */
@@ -1130,7 +1136,7 @@
       '<label>Down payment</label><input id="fin-down" type="number" min="0" step="0.01" inputmode="decimal" value="0">' +
       '<label>Annual interest rate (%)</label><input id="fin-rate" type="number" min="0" step="0.1" inputmode="decimal" value="6">' +
       '<label>Term (months)</label><input id="fin-months" type="number" min="1" step="1" inputmode="numeric" value="48">' +
-      '<div class="row"><button id="fin-go">Calculate</button></div>' +
+      '<div class="row"><button id="fin-go">Calculate</button><button id="fin-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="fin-err" hidden></p>' +
       '<div id="fin-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
@@ -1158,6 +1164,15 @@
         'Total paid ' + money(totalPaid) + '<br>' +
         'Total interest ' + money(interest) + '<br>' +
         '<span class="info">' + months + ' payments of ' + money(pay) + ' + ' + money(down) + ' down</span></div>';
+    });
+    $('fin-clear').addEventListener('click', function () {
+      $('fin-vehicle').selectedIndex = 0;
+      $('fin-price').value = '';
+      $('fin-down').value = '0';
+      $('fin-rate').value = '6';
+      $('fin-months').value = '48';
+      $('fin-err').hidden = true;
+      $('fin-out').innerHTML = '';
     });
   }
 
