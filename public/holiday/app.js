@@ -1188,6 +1188,9 @@
       var d = b.data || {};
       var hay = [bookingDetails(b).replace(/<[^>]+>/g, ' '), bookingConfirmation(b).replace(/<[^>]+>/g, ' '), 'HO-' + b.id, 'HO-' + String(b.id).padStart(6, '0'), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
         .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      /* Whole amounts display without decimals ($75, $150), so also
+         index the two-decimal form ($75.00, $150.00) for search. */
+      hay += ' ' + hay.replace(/\$([\d,]+)(?!\.\d)/g, function (m, n) { return '$' + Number(n.replace(/,/g, '')).toFixed(2); });
       return hay.indexOf(q) !== -1;
     });
     if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No bookings match that search.</p></div>'; return; }
