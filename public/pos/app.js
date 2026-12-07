@@ -571,6 +571,7 @@
   var passLocked = false;
   var cart = {}; // item id -> quantity
   var sales = [];
+  var saleSearch = ''; // receipts search text, kept while typing
   var lastReceipt = null;
   var currentView = 'shop';
   var receiptsTimer = null;
@@ -1244,9 +1245,10 @@
        sits here. The 10-second refresh below only re-renders
        #sales-list, so this receipt stays put. */
     h += '<div id="top-receipt"></div>';
-    h += '<div id="sales-list"><p class="info">Loading…</p></div>';
+    h += '<div class="card search-bar"><input id="sale-search" type="text" placeholder="Search receipts by item, customer, payment or anything\u2026" value="' + esc(saleSearch) + '"></div><div id="sales-list"><p class="info">Loading…</p></div>';
     el.innerHTML = h;
     renderTopReceipt();
+    $('sale-search').addEventListener('input', function (e) { saleSearch = e.target.value; renderReceiptsList(); });
     loadSales().catch(function (e) {
       var l = $('sales-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1306,6 +1308,13 @@
     var el = $('sales-list');
     if (!el) return;
     if (!sales.length) { el.innerHTML = '<div class="card"><p class="info">No sales yet.</p></div>'; return; }
+    var q = saleSearch.trim().toLowerCase();
+    var shown = !q ? sales : sales.filter(function (s) {
+      var hay = [s.id, s.ref, s.total, s.payment, s.customer_name, s.status, fmtDT(s.created_at), JSON.stringify(s.items || [])]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No receipts match that search.</p></div>'; return; }
     var h = '';
     if (voidErr) h += '<p class="error">' + esc(voidErr) + '</p>';
     /* Clear all: two-step confirm, same pattern as Void below. */
@@ -1314,7 +1323,7 @@
     } else {
       h += '<div class="row"><button class="small danger" data-clear>Clear all receipts</button></div>';
     }
-    sales.forEach(function (s) {
+    shown.forEach(function (s) {
       var items = s.items || [];
       var names = items.map(function (l) { return esc(l.name) + ' × ' + l.qty; }).join(', ');
       h += '<div class="card"><h3>' + esc(s.ref) + ' — ' + money(s.total) +
