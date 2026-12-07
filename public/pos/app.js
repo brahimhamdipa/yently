@@ -1310,7 +1310,7 @@
     if (!sales.length) { el.innerHTML = '<div class="card"><p class="info">No sales yet.</p></div>'; return; }
     var q = saleSearch.trim().toLowerCase();
     var shown = !q ? sales : sales.filter(function (s) {
-      var hay = [s.id, s.ref, s.total, s.payment, s.customer_name, s.status, fmtDT(s.created_at), JSON.stringify(s.items || [])]
+      var hay = [s.id, s.ref, s.total, money(s.total), s.payment, s.customer_name, s.status, fmtDT(s.created_at), JSON.stringify(s.items || [])]
         .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
       return hay.indexOf(q) !== -1;
     });
