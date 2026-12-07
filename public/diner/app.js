@@ -1177,7 +1177,7 @@
     html += (hasPriceless
       ? '<div class="total">Total: --</div><p class="info">Some items have no price set — your total will be confirmed at the restaurant.</p></div>'
       : '<div class="total">Total: ' + money(total) + '</div></div>') +
-      '<button id="send-kitchen">Send to kitchen</button><div id="order-out" style="margin-top:12px"></div>';
+      '<button id="send-kitchen">Send to kitchen</button> <button id="clear-order" class="secondary">Clear order</button><div id="order-out" style="margin-top:12px"></div>';
     el.innerHTML = html;
     el.querySelectorAll('[data-inc]').forEach(function (b) {
       b.addEventListener('click', function () { cart[b.getAttribute('data-inc')]++; renderOrder(); updateBadges(); });
@@ -1212,6 +1212,13 @@
       }).catch(function (err) {
         out.innerHTML = '<p class="error">Could not send the order: ' + esc(err.message) + ' Please try again.</p>';
       });
+    });
+    /* Clear empties the whole order (the table resets to Table 1
+       when the empty order re-renders). Nothing is sent. */
+    $('clear-order').addEventListener('click', function () {
+      cart = {};
+      updateBadges();
+      renderOrder();
     });
   }
 
