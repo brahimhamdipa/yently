@@ -1229,7 +1229,7 @@
     var q = bkSearch.trim().toLowerCase();
     var shown = !q ? bookings : bookings.filter(function (b) {
       var d = b.data || {};
-      var hay = [b.kind, (b.kind === 'tradein' ? 'Trade-in' : 'Test drive'), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+      var hay = [bookingDetails(b).replace(/<[^>]+>/g, ' '), b.kind, (b.kind === 'tradein' ? 'Trade-in' : 'Test drive'), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
         .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
       return hay.indexOf(q) !== -1;
     });
