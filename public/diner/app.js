@@ -1535,7 +1535,19 @@
     if (q) {
       list = list.filter(function (order) {
         var d = order.data || {};
-        var hay = [order.id, d.table, order.status, new Date(d.createdAt || order.created_at).toLocaleString(), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+        /* The total is computed at render time, not stored — so the
+           search must include the totals exactly as shown (money
+           format, or '--' when a dish has no price). */
+        var items = d.items || [];
+        var total = 0;
+        var shownMoney = [];
+        items.forEach(function (it) {
+          var p = (Number(it.price) || 0) * (Number(it.qty) || 0);
+          total += p;
+          shownMoney.push((Number(it.price) || 0) > 0 ? money(p) : '--');
+        });
+        shownMoney.push(hasNoPrice(items) ? '--' : money(total));
+        var hay = [order.id, d.table, order.status, new Date(d.createdAt || order.created_at).toLocaleString(), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))].concat(shownMoney)
           .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
         return hay.indexOf(q) !== -1;
       });
