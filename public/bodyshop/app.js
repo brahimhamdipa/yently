@@ -924,11 +924,16 @@
       '<label>Vehicle</label><input id="req-vehicle" type="text" placeholder="Toyota Corolla 2021">' +
       '<label>Insurer (optional)</label><input id="req-insurer" type="text">' +
       '<label>Damage / notes (optional)</label><textarea id="req-note"></textarea>' +
-      '<div class="row"><button id="req-send">Request estimate</button></div>' +
+      '<div class="row"><button id="req-send">Request estimate</button><button id="req-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="req-err" hidden></p>' +
       '<div id="req-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
     $('req-send').addEventListener('click', submitEstimate);
+    $('req-clear').addEventListener('click', function () {
+      ['req-name', 'req-phone', 'req-email', 'req-vehicle', 'req-insurer', 'req-note'].forEach(function (id) { $(id).value = ''; });
+      $('req-err').hidden = true;
+      $('req-out').innerHTML = '';
+    });
   }
   function submitEstimate() {
     var err = $('req-err');
@@ -1010,13 +1015,18 @@
       '<label>Estimate no. (optional)</label><input id="job-estimate" type="text" placeholder="EST-101">' +
       '<label>Total ($)</label><input id="job-total" type="number" min="0" step="0.01" inputmode="decimal">' +
       '<label>Status</label><select id="job-status">' + jobStatusOptions('In progress') + '</select>' +
-      '<div class="row"><button id="job-add">Add job</button></div>' +
+      '<div class="row"><button id="job-add">Add job</button><button id="job-clear" class="secondary">Clear</button></div>' +
       '<p class="info">Pick a customer from the list to fill in their phone, email, vehicle and insurer.</p>' +
       '<p class="error" id="job-err" hidden></p></div>';
     renderJobsRows();
     $('jobs-search').addEventListener('input', function (e) { jobsSearch = e.target.value; renderJobsRows(); });
     $('jobs-status').addEventListener('change', function (e) { jobsStatus = e.target.value; renderJobsRows(); });
     $('job-add').addEventListener('click', addJob);
+    $('job-clear').addEventListener('click', function () {
+      ['job-customer', 'job-phone', 'job-email', 'job-vehicle', 'job-insurer', 'job-estimate', 'job-total'].forEach(function (id) { $(id).value = ''; });
+      $('job-status').selectedIndex = 0;
+      $('job-err').hidden = true;
+    });
     /* Picking a registered customer fills the contact and vehicle
        fields from their customer record. Typing a name that matches
        no customer leaves the fields alone, so a new name can still
