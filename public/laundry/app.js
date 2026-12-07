@@ -1258,7 +1258,7 @@
     var q = ordSearch.trim().toLowerCase();
     var shown = !q ? bookings : bookings.filter(function (b) {
       var d = b.data || {};
-      var hay = [refOf(b.id), b.status, fmtDT(b.created_at), orderItemsSummary(d), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+      var hay = [refOf(b.id), b.status, fmtDT(b.created_at), orderItemsSummary(d), orderDetails(b).replace(/<[^>]+>/g, ' '), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
         .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
       return hay.indexOf(q) !== -1;
     });
