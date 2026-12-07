@@ -576,6 +576,10 @@
   var delConfirmId = null; // record id awaiting an in-page delete confirmation
   var delErr = ''; // last records delete error, shown inline above the list
   var clearConfirm = false; // true while the clear-all-records confirmation is open
+  var logOpenRecord = null; // this employee's open (not yet clocked-out) shift, or null — decides Log Time mode
+  var logMode = 'in'; // 'in' = clocking in, 'out' = clocking out of the open shift
+  var editRecordId = null; // record id being edited inline in Records, null = none
+  var editErr = ''; // last records edit error, shown inline above the list
   var staffEditId = null; // staff id being edited in Setup, null = adding
   var staffDelConfirmId = null; // staff id awaiting an in-page delete confirmation
   var empSearch = ''; // public employees search text, kept while typing
@@ -609,6 +613,15 @@
     return diff / 60;
   }
   function fmtHours(n) { return Number(n).toFixed(1); }
+  function fmtDiff(mins) { // worked minus scheduled, in minutes: 'on time' / '15 min over' / '30 min short'
+    if (mins == null || isNaN(mins)) return '';
+    if (mins === 0) return 'on time';
+    var a = Math.abs(mins);
+    return mins > 0 ? a + ' min over' : a + ' min short';
+  }
+  function schedLabel(s) { // '09:00–17:00' or '' when no schedule is set
+    return (s && s.sched_start && s.sched_end) ? s.sched_start + '–' + s.sched_end : '';
+  }
   function fmtDT(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '';
@@ -869,6 +882,7 @@
         '<h3>' + esc(s.name) + '</h3>' +
         '<p>' + esc(s.job || '') + '</p>' +
         (s.note ? '<p class="info">' + esc(s.note) + '</p>' : '') +
+        (schedLabel(s) ? '<p class="info">Schedule: ' + esc(schedLabel(s)) + (s.lunch_minutes ? ' · Lunch ' + Number(s.lunch_minutes) + ' min' : '') + '</p>' : '') +
         '<div class="row"><button class="small" data-log="' + esc(s.code || '') + '">Log time</button></div></div>';
     });
     el.innerHTML = h;
@@ -954,10 +968,11 @@
         esc(s.name) + ' (' + esc(s.code || '') + ')</option>';
     }).join('');
     el.innerHTML = '<h2>Log Time — ' + esc(biz.name) + '</h2><div class="card">' +
-      '<p class="info">Record a clock-in (and a clock-out, when the shift ends). Pick your own name and enter your own password — you can only log time as yourself. The record is shared with the business, and a copy is emailed to Yently.</p>' +
+      '<p class="info">Clock in when your shift starts, clock out when it ends — two taps on this same page. Pick your own name and enter your own password — you can only log time as yourself. The record is shared with the business, and a copy is emailed to Yently.</p>' +
       '<label>Employee</label><select id="lg-emp">' + opts + '</select>' +
       '<label>Your password</label><input id="lg-pass" type="password" autocomplete="current-password">' +
       '<p class="info" id="lg-pass-hint"></p>' +
+      '<p class="info" id="lg-sched"></p>' +
       '<label>Date</label><input id="lg-date" type="date" value="' + todayStr() + '">' +
       '<label>Clock in</label><input id="lg-in" type="time" value="' + nowTime() + '">' +
       '<label>Clock out (optional)</label><input id="lg-out" type="time">' +
@@ -966,8 +981,9 @@
       '<p class="error" id="lg-err" hidden></p>' +
       '<div id="lg-done" style="margin-top:12px"></div></div>';
     var empSel = $('lg-emp');
-    if (empSel) empSel.addEventListener('change', updateLogPassHint);
+    if (empSel) empSel.addEventListener('change', function () { updateLogPassHint(); refreshLogMode(); });
     updateLogPassHint();
+    refreshLogMode();
     $('lg-submit').addEventListener('click', submitLog);
     $('lg-clear').addEventListener('click', function () {
       $('lg-emp').selectedIndex = 0;
@@ -978,7 +994,10 @@
       $('lg-note').value = '';
       $('lg-err').hidden = true;
       $('lg-done').innerHTML = '';
+      logOpenRecord = null;
+      logMode = 'in';
       updateLogPassHint();
+      refreshLogMode();
     });
   }
   /* Warns when the picked employee has no password yet, so the
@@ -990,6 +1009,51 @@
     hint.textContent = (emp && emp.has_pass === false)
       ? 'No password is set for this employee yet — ask the owner to set one in Setup.'
       : '';
+  }
+  /* Decides which half of the shift this is. When the picked employee
+     already has an open shift (clocked in, not yet out), the form
+     becomes the clock-out form: Clock in locks on the stored time,
+     Clock out opens on the actual time, and the date locks to the
+     open shift's date. Otherwise it is the clock-in form: Clock out
+     stays locked until there is a shift to end. The schedule line
+     shows the employee's usual hours, so a late start is visible
+     at a glance. */
+  function refreshLogMode() {
+    var sched = $('lg-sched');
+    var emp = staffByCode($('lg-emp') ? $('lg-emp').value : '');
+    var setInMode = function () {
+      logOpenRecord = null;
+      logMode = 'in';
+      var din = $('lg-in'), dout = $('lg-out'), ddate = $('lg-date');
+      if (din) { din.disabled = false; din.value = nowTime(); }
+      if (dout) { dout.disabled = true; dout.value = ''; }
+      if (ddate) { ddate.disabled = false; ddate.value = todayStr(); }
+      if (sched) sched.textContent = emp
+        ? (schedLabel(emp)
+          ? 'Your schedule: ' + schedLabel(emp) + (emp.lunch_minutes ? ' · Lunch ' + Number(emp.lunch_minutes) + ' min' : '') + ' — clock in below to start your shift.'
+          : 'No schedule set for you yet — the owner can add one in Setup. Clock in below to start your shift.')
+        : '';
+    };
+    if (!emp) { setInMode(); return; }
+    rpc('get_employee_open_log', { p_slug: SLUG, p_employee_code: emp.code }).then(function (open) {
+      /* The pick may have changed while the check was in flight —
+         only apply the answer for the employee still selected. */
+      var now = staffByCode($('lg-emp') ? $('lg-emp').value : '');
+      if (!now || String(now.code) !== String(emp.code)) return;
+      if (!open) { setInMode(); return; }
+      logOpenRecord = open;
+      logMode = 'out';
+      var din = $('lg-in'), dout = $('lg-out'), ddate = $('lg-date');
+      if (din) { din.disabled = true; din.value = open.clock_in || ''; }
+      if (dout) { dout.disabled = false; dout.value = nowTime(); }
+      if (ddate) { ddate.disabled = true; ddate.value = open.date || todayStr(); }
+      if (sched) {
+        var sl = schedLabel(open) || schedLabel(emp);
+        sched.textContent = 'You clocked in at ' + (open.clock_in || '') + ' on ' + (open.date || '') +
+          (sl ? ' — your schedule: ' + sl + (open.lunch_minutes ? ' · Lunch ' + Number(open.lunch_minutes) + ' min' : '') : '') +
+          '. Clock out below when your shift ends.';
+      }
+    }).catch(function () { setInMode(); });
   }
   function submitLog() {
     var err = $('lg-err');
@@ -1015,23 +1079,42 @@
       err.textContent = 'Please enter your password.';
       return;
     }
+    var isOut = (logMode === 'out' && logOpenRecord);
+    if (isOut && !cout) {
+      err.hidden = false;
+      err.textContent = 'Please fill in your clock-out time.';
+      return;
+    }
     err.hidden = true;
     var btn = $('lg-submit');
     btn.disabled = true;
-    rpc('place_employee_timelog', { p_slug: SLUG, p_employee_code: code, p_password: pass, p_date: date, p_clock_in: cin, p_clock_out: cout || '', p_note: note })
-      .then(function (id) {
+    var openRec = logOpenRecord;
+    var call;
+    if (isOut) {
+      call = rpc('clock_employee_out', { p_slug: SLUG, p_employee_code: code, p_password: pass, p_clock_out: cout, p_note: note });
+    } else {
+      call = rpc('place_employee_timelog', { p_slug: SLUG, p_employee_code: code, p_password: pass, p_date: date, p_clock_in: cin, p_clock_out: '', p_note: note });
+    }
+    call.then(function (id) {
         btn.disabled = false;
-        var hours = cout ? hoursBetween(cin, cout) : null;
-        var msg = '✓ Logged — time #TM-' + id + ': ' + emp.name + ' on ' + date + ', ' + cin;
-        if (cout) msg += '–' + cout + ' (' + fmtHours(hours) + 'h)';
-        msg += '.';
+        var hours = null, msg;
+        if (isOut) {
+          hours = hoursBetween(openRec.clock_in, cout);
+          if (hours != null) hours = Math.max(hours - (Number(openRec.lunch_minutes) || 0) / 60, 0);
+          msg = '✓ Clocked out — time #TM-' + id + ': ' + emp.name + ' on ' + (openRec.date || date) + ', ' + openRec.clock_in + '–' + cout + (hours != null ? ' (' + fmtHours(hours) + 'h)' : '') + '.';
+        } else {
+          msg = '✓ Clocked in — time #TM-' + id + ': ' + emp.name + ' on ' + date + ', ' + cin + '.';
+        }
         var done = $('lg-done');
         if (done) done.innerHTML = '<div class="note">' + esc(msg) + '</div>';
         notifyEmail('Employee time: ' + emp.name + ' (' + code + ')', 'employee_time',
-          { reference: 'TM-' + id, employee: emp.name, code: code, job: emp.job || '', date: date, clock_in: cin, clock_out: cout || '', hours: hours == null ? null : Number(fmtHours(hours)), note: note });
-        $('lg-out').value = '';
+          { reference: 'TM-' + id, employee: emp.name, code: code, job: emp.job || '', date: date, clock_in: isOut ? openRec.clock_in : cin, clock_out: isOut ? cout : '', hours: hours == null ? null : Number(fmtHours(hours)), note: note });
         $('lg-note').value = '';
         $('lg-pass').value = '';
+        /* The same form now follows the shift: after clocking in it
+           becomes the clock-out form, and after clocking out it
+           goes back to clock-in. */
+        refreshLogMode();
       })
       .catch(function (e) {
         btn.disabled = false;
@@ -1049,7 +1132,8 @@
          the list can re-render and the stale Delete button goes away
          instead of failing with "Time log not found" when tapped. */
       if (delConfirmId != null && !records.some(function (r) { return r.id === delConfirmId; })) delConfirmId = null;
-      if (currentView === 'records' && delConfirmId === null && !clearConfirm) renderRecordsList();
+      if (editRecordId != null && !records.some(function (r) { return r.id === editRecordId; })) editRecordId = null;
+      if (currentView === 'records' && delConfirmId === null && !clearConfirm && editRecordId === null) renderRecordsList();
       return records;
     }).catch(function (e) { if (!quiet) throw e; });
   }
@@ -1073,6 +1157,33 @@
     }
     return null;
   }
+  /* Scheduled vs actually worked, for one record card. The schedule
+     is the snapshot taken at clock-in, so later Setup changes never
+     rewrite history; records from before this upgrade have no
+     snapshot and just show 'no schedule on file'. Worked hours are
+     net of the lunch break. */
+  function recordSummary(d) {
+    var lines = '';
+    var sched = schedLabel(d);
+    if (sched) {
+      lines += '<p class="info">Scheduled: ' + esc(sched) +
+        ((d.sched_hours != null && d.sched_hours !== '') ? ' (' + fmtHours(d.sched_hours) + 'h scheduled)' : '') +
+        (d.lunch_minutes ? ' · Lunch ' + Number(d.lunch_minutes) + ' min' : '') + '</p>';
+    } else {
+      lines += '<p class="info">Scheduled: no schedule on file</p>';
+    }
+    if (d.clock_in && d.clock_out) {
+      var worked = recordHours({ data: d });
+      var diff = null;
+      if (worked != null && d.sched_hours != null && d.sched_hours !== '') diff = Math.round((Number(worked) - Number(d.sched_hours)) * 60);
+      lines += '<p class="info">Worked: ' + (worked != null ? worked + 'h' : '—') +
+        (d.lunch_minutes ? ' (lunch ' + Number(d.lunch_minutes) + ' min taken off)' : '') +
+        (diff != null ? ' · ' + fmtDiff(diff) : '') + '</p>';
+    } else if (d.clock_in) {
+      lines += '<p class="info">Still clocked in — clock out to see the total.</p>';
+    }
+    return lines;
+  }
   function renderRecordsList() {
     var el = $('records-list');
     if (!el) return;
@@ -1087,6 +1198,7 @@
     if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No records match that search.</p></div>'; return; }
     var h = '';
     if (delErr) h += '<p class="error">' + esc(delErr) + '</p>';
+    if (editErr) h += '<p class="error">' + esc(editErr) + '</p>';
     if (clearConfirm) {
       h += '<p><b>Clear all records?</b> This deletes every record for this business and cannot be undone.</p><div class="row"><button class="small danger" data-clear-yes>Yes, clear all</button><button class="small secondary" data-clear-no>Keep them</button></div>';
     } else if (records.length) {
@@ -1101,12 +1213,22 @@
       h += '<div class="card"><span class="code">' + esc(d.employee_code || '') + '</span>' +
         '<h3>' + esc(d.employee_name || '') + (d.job ? ' — ' + esc(d.job) : '') + '</h3>' +
         '<p class="info">' + when + '</p>' +
+        recordSummary(d) +
         (d.note ? '<p>' + esc(d.note) + '</p>' : '') +
-        '<p class="info">' + (r.created_at ? esc(fmtDT(r.created_at)) : '') + (r.status && r.status !== 'active' ? ' · ' + esc(r.status) : '') + '</p>' +
-        (delConfirmId === r.id
-          ? '<p><b>Delete this record?</b></p><div class="row"><button class="small danger" data-del-yes="' + r.id + '">Yes, delete</button><button class="small secondary" data-del-no="' + r.id + '">Keep it</button></div>'
-          : '<button class="small danger" data-del="' + r.id + '">Delete</button>') +
-        '</div>';
+        '<p class="info">' + (r.created_at ? esc(fmtDT(r.created_at)) : '') + (r.status && r.status !== 'active' ? ' · ' + esc(r.status) : '') + '</p>';
+      if (editRecordId === r.id) {
+        h += '<label>Date</label><input type="date" data-ed-date value="' + esc(d.date || '') + '">' +
+          '<label>Clock in</label><input type="time" data-ed-in value="' + esc(d.clock_in || '') + '">' +
+          '<label>Clock out</label><input type="time" data-ed-out value="' + esc(d.clock_out || '') + '">' +
+          '<label>Note</label><textarea rows="2" data-ed-note>' + esc(d.note || '') + '</textarea>' +
+          '<div class="row"><button class="small" data-ed-save="' + r.id + '">Save changes</button><button class="small secondary" data-ed-cancel="' + r.id + '">Cancel</button></div>' +
+          '<p class="error" data-ed-err hidden></p>';
+      } else if (delConfirmId === r.id) {
+        h += '<p><b>Delete this record?</b></p><div class="row"><button class="small danger" data-del-yes="' + r.id + '">Yes, delete</button><button class="small secondary" data-del-no="' + r.id + '">Keep it</button></div>';
+      } else {
+        h += '<div class="row"><button class="small secondary" data-ed="' + r.id + '">Edit</button><button class="small danger" data-del="' + r.id + '">Delete</button></div>';
+      }
+      h += '</div>';
     });
     el.innerHTML = h;
     el.querySelectorAll('[data-del]').forEach(function (b) {
@@ -1152,6 +1274,40 @@
         rpc('clear_employee_records', { p_slug: SLUG, p_epass: empPass })
           .then(function () { clearConfirm = false; delConfirmId = null; delErr = ''; return loadRecords(); })
           .catch(function (e) { clearConfirm = false; delErr = 'Error: ' + e.message; renderRecordsList(); });
+      });
+    });
+    /* Inline record edit: fix a forgotten clock-in or clock-out (or
+       the date / note) without deleting the record. The 5s Records
+       poll never re-renders while an edit is open, so typing is
+       never wiped. */
+    el.querySelectorAll('[data-ed]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        editRecordId = Number(b.getAttribute('data-ed'));
+        editErr = '';
+        renderRecordsList();
+      });
+    });
+    el.querySelectorAll('[data-ed-cancel]').forEach(function (b) {
+      b.addEventListener('click', function () { editRecordId = null; renderRecordsList(); });
+    });
+    el.querySelectorAll('[data-ed-save]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var card = b.closest('.card');
+        var id = Number(b.getAttribute('data-ed-save'));
+        var errEl = card ? card.querySelector('[data-ed-err]') : null;
+        var dv = card ? card.querySelector('[data-ed-date]') : null;
+        var iv = card ? card.querySelector('[data-ed-in]') : null;
+        var ov = card ? card.querySelector('[data-ed-out]') : null;
+        var nv = card ? card.querySelector('[data-ed-note]') : null;
+        var date = dv ? dv.value : '', cin = iv ? iv.value : '', cout = ov ? ov.value : '', note = nv ? nv.value.trim() : '';
+        if (!date || !cin) {
+          if (errEl) { errEl.hidden = false; errEl.textContent = 'Please fill in the date and clock-in time.'; }
+          return;
+        }
+        b.disabled = true;
+        rpc('update_employee_record', { p_slug: SLUG, p_epass: empPass, p_id: id, p_date: date, p_clock_in: cin, p_clock_out: cout || '', p_note: note })
+          .then(function () { editRecordId = null; editErr = ''; return loadRecords(); })
+          .catch(function (e) { b.disabled = false; if (errEl) { errEl.hidden = false; errEl.textContent = 'Error: ' + e.message; } });
       });
     });
   }
@@ -1379,6 +1535,10 @@
       '<label>Password</label><input id="s-pass" type="text" autocomplete="off">' +
       '<p class="info" id="s-pass-hint"></p>' +
       '<label>Note</label><textarea id="s-note" rows="2"></textarea>' +
+      '<label>Schedule start</label><input id="s-sched-start" type="time">' +
+      '<label>Schedule end</label><input id="s-sched-end" type="time">' +
+      '<label>Lunch break (minutes)</label><input id="s-lunch" type="number" min="0" step="5" placeholder="0">' +
+      '<p class="info">The employee\'s usual shift — shown on their card and on Log Time, and used to compare scheduled vs worked hours in Records. Leave the times empty for no fixed schedule; lunch 0 means no lunch break.</p>' +
       '<div class="row"><button id="s-save">Save staff member</button>' +
       '<button id="s-cancel" class="secondary" hidden>Cancel edit</button></div>' +
       '<p class="error" id="s-err" hidden></p></div>' +
@@ -1480,6 +1640,9 @@
       $('s-name').value = editing.name || '';
       sel.value = editing.job || '';
       $('s-note').value = editing.note || '';
+      $('s-sched-start').value = editing.sched_start || '';
+      $('s-sched-end').value = editing.sched_end || '';
+      $('s-lunch').value = (editing.lunch_minutes != null && editing.lunch_minutes !== '') ? String(editing.lunch_minutes) : '';
       $('staff-form-title').textContent = 'Edit staff member — ' + editing.name;
       $('s-cancel').hidden = false;
     }
@@ -1507,7 +1670,8 @@
       var passNote = s.pass !== undefined
         ? (s.pass ? ' · Password: ' + esc(s.pass) : ' · ⚠️ no password')
         : (s.has_pass === true ? ' · 🔒 password set' : s.has_pass === false ? ' · ⚠️ no password' : '');
-      h += '<div class="cart-line"><div><b>' + esc(s.name) + '</b><br><span class="info">' + esc(s.code || '') + (s.job ? ' · ' + esc(s.job) : '') + (s.note ? ' · ' + esc(s.note) : '') + passNote + '</span></div>' +
+      var schedNote = schedLabel(s) ? ' · Schedule: ' + esc(schedLabel(s)) + (s.lunch_minutes ? ' · Lunch ' + Number(s.lunch_minutes) + ' min' : '') : '';
+      h += '<div class="cart-line"><div><b>' + esc(s.name) + '</b><br><span class="info">' + esc(s.code || '') + (s.job ? ' · ' + esc(s.job) : '') + (s.note ? ' · ' + esc(s.note) : '') + schedNote + passNote + '</span></div>' +
         '<div class="row"><button class="small secondary" data-edit="' + s.id + '">Edit</button>' +
         (staffDelConfirmId === s.id
           ? '<span><b>Delete "' + esc(s.name) + '"?</b> <button class="small danger" data-sdel-yes="' + s.id + '">Yes, delete</button> <button class="small secondary" data-sdel-no="' + s.id + '">Keep it</button></span>'
@@ -1549,11 +1713,16 @@
     var job = $('s-job').value;
     var pass = $('s-pass').value.trim();
     var note = $('s-note').value.trim();
+    var schedStart = $('s-sched-start').value;
+    var schedEnd = $('s-sched-end').value;
+    var lunch = parseInt($('s-lunch').value, 10);
+    if (isNaN(lunch) || lunch < 0) lunch = 0;
     if (!code) { err.hidden = false; err.textContent = 'Employee code is required.'; return; }
     if (!name) { err.hidden = false; err.textContent = 'Employee name is required.'; return; }
     if (!pass) { err.hidden = false; err.textContent = 'Password is required — each employee needs their own password to log time.'; return; }
+    if ((schedStart && !schedEnd) || (!schedStart && schedEnd)) { err.hidden = false; err.textContent = 'Please fill in both schedule start and end, or leave both empty.'; return; }
     err.hidden = true;
-    var staff = { code: code, name: name, job: job, note: note, pass: pass, is_active: true };
+    var staff = { code: code, name: name, job: job, note: note, pass: pass, is_active: true, sched_start: schedStart, sched_end: schedEnd, lunch_minutes: lunch };
     if (staffEditId != null) staff.id = staffEditId;
     syncDraftFields();
     /* Draft-only: the staff member joins the draft; approval makes it live. */
