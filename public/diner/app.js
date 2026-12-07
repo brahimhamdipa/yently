@@ -615,6 +615,7 @@
   var delOrderId = null; // kitchen order id awaiting an in-page delete confirmation
   var kitchenTimer = null;
   var receiptOrders = []; // all orders from the server (any device) for the Receipt view
+  var receiptSearch = ''; // receipt search text, kept while typing
   var receiptTimer = null;
   var delReceiptId = null; // receipt order id awaiting an in-page delete confirmation
   var clearReceipts = false; // true while the Receipt "Clear all" confirmation is showing
@@ -1451,7 +1452,7 @@
   function fetchReceipt() {
     rpc('list_diner_orders_open', { p_slug: SLUG, p_epass: empPass }).then(function (rows) {
       receiptOrders = rows || [];
-      if (currentView === 'receipt') renderReceipt();
+      if (currentView === 'receipt') { if ($('receipt-list')) renderReceiptList(); else renderReceipt(); }
     }).catch(function () {
       if (currentView === 'receipt' && receiptOrders.length === 0) renderReceiptLocal();
     });
@@ -1508,15 +1509,37 @@
   }
   function renderReceipt() {
     var el = $('view-receipt');
+    el.innerHTML = '<h2>Receipt</h2><p class="info">All orders for this restaurant, from every phone. Orders refresh on their own every few seconds.</p>' +
+      '<div class="card search-bar"><input id="receipt-search" type="text" placeholder="Search receipts by table, dish, total or anything\u2026" value="' + esc(receiptSearch) + '"></div>' +
+      '<div id="receipt-list"><p class="info">Loading…</p></div>';
+    $('receipt-search').addEventListener('input', function (e) { receiptSearch = e.target.value; renderReceiptList(); });
+    renderReceiptList();
+  }
+  /* The list lives in its own container so the 5-second refresh
+     re-renders only the rows — the search box above it (rendered once
+     by renderReceipt) is never wiped while typing. */
+  function renderReceiptList() {
+    var el = $('receipt-list');
+    if (!el) return;
     var list = receiptOrders.slice().reverse(); // newest first
     var doneCount = receiptOrders.filter(function (o) { return o.status === 'done'; }).length;
     var stayingCount = receiptOrders.length - doneCount;
-    var html = '<h2>Receipt</h2><p class="info">All orders for this restaurant, from every phone. Orders refresh on their own every few seconds.</p>';
+    var q = receiptSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter(function (order) {
+        var d = order.data || {};
+        var hay = [order.id, d.table, order.status, new Date(d.createdAt || order.created_at).toLocaleString(), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+          .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    var html = '';
     if (receiptOrders.length === 0) {
       html += '<p class="info">No orders yet. New orders appear here by themselves — no need to refresh.</p>';
       el.innerHTML = html;
       return;
     }
+    if (q && !list.length) { el.innerHTML = '<p class="info">No receipts match that search.</p>'; return; }
     html += '<div class="row" style="margin-bottom:12px">' +
       (clearReceipts
         ? '<span><b>Clear all ' + doneCount + ' fulfilled receipt' + (doneCount === 1 ? '' : 's') + '?</b> ' + stayingCount + ' still-active order' + (stayingCount === 1 ? '' : 's') + ' will stay. <button class="danger" data-clear-yes>Yes, clear all</button> <button class="secondary" data-clear-no>Keep them</button></span>'
@@ -1591,8 +1614,19 @@
       el.innerHTML = '<h2>Receipt</h2><p class="error">Could not load orders. Please try again in a moment.</p>';
       return;
     }
-    var html = '<h2>Receipt</h2><div class="note">Could not reach the live list right now — showing your orders from this browser instead.</div>';
-    myOrders.slice().reverse().forEach(function (o, idx) {
+    var html = '<h2>Receipt</h2><div class="note">Could not reach the live list right now — showing your orders from this browser instead.</div>' +
+      '<div class="card search-bar"><input id="receipt-search" type="text" placeholder="Search receipts by table, dish, total or anything\u2026" value="' + esc(receiptSearch) + '"></div>';
+    var shown = myOrders.slice().reverse();
+    var q = receiptSearch.trim().toLowerCase();
+    if (q) {
+      shown = shown.filter(function (o) {
+        var hay = [o.table, o.createdAt, JSON.stringify(o.items || [])]
+          .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    if (q && !shown.length) { html += '<p class="info">No receipts match that search.</p>'; }
+    shown.forEach(function (o, idx) {
       var total = 0;
       var rows = '';
       var hasPriceless = hasNoPrice(o.items);
@@ -1607,9 +1641,11 @@
         '<button class="secondary" data-print="' + idx + '" style="margin-bottom:16px">Print receipt</button></div>';
     });
     el.innerHTML = html;
+    var rs = $('receipt-search');
+    if (rs) rs.addEventListener('input', function (e) { receiptSearch = e.target.value; renderReceiptLocal(); });
     el.querySelectorAll('[data-print]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var o = myOrders.slice().reverse()[Number(btn.getAttribute('data-print'))];
+        var o = shown[Number(btn.getAttribute('data-print'))];
         if (!o) return;
         doPrint(receiptHtml(data && data.name, 'Table ' + o.table, new Date(o.createdAt).toLocaleString(), o.items || []), true);
       });
