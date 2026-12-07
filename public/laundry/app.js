@@ -575,6 +575,7 @@
   var orderDelId = null; // order id awaiting an in-page delete confirmation
   var clearOrdersConfirm = false; // true while the clear-all-orders confirmation is showing
   var bookingsErr = ''; // last orders error, shown inline above the list
+  var ordSearch = ''; // list search text, kept while typing
   var delConfirmId = null; // service id awaiting an in-page delete confirmation
   var serviceSearch = ''; // public services search text, kept while typing
   var slideIdx = {}; // service id -> current slideshow picture index
@@ -1211,7 +1212,8 @@
     var el = $('view-orders');
     if (!laundry) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Orders', renderOrders); return; }
-    el.innerHTML = '<h2>Orders — ' + esc(laundry.name) + '</h2><p class="info">Orders refresh on their own every few seconds.</p><div id="orders-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Orders — ' + esc(laundry.name) + '</h2><p class="info">Orders refresh on their own every few seconds.</p><div class="card search-bar"><input id="ord-search" type="text" placeholder="Search orders by name, phone, email, service or anything\u2026" value="' + esc(ordSearch) + '"></div><div id="orders-list"><p class="info">Loading…</p></div>';
+    $('ord-search').addEventListener('input', function (e) { ordSearch = e.target.value; renderOrdersList(); });
     loadBookings().catch(function (e) {
       var l = $('orders-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1253,6 +1255,14 @@
     var el = $('orders-list');
     if (!el) return;
     if (!bookings.length) { el.innerHTML = '<div class="card"><p class="info">No orders yet.</p></div>'; return; }
+    var q = ordSearch.trim().toLowerCase();
+    var shown = !q ? bookings : bookings.filter(function (b) {
+      var d = b.data || {};
+      var hay = [refOf(b.id), b.status, fmtDT(b.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No orders match that search.</p></div>'; return; }
     var h = '';
     var finishedCount = bookings.filter(function (b) { return b.status === 'delivered' || b.status === 'cancelled'; }).length;
     var stayingCount = bookings.length - finishedCount;
@@ -1262,7 +1272,7 @@
     } else {
       h += '<div class="row"><button class="small danger" data-clear-orders>Clear all orders</button></div>';
     }
-    bookings.forEach(function (b) {
+    shown.forEach(function (b) {
       var st = String(b.status || 'pending');
       h += '<div class="card"><h3>Order ' + esc(refOf(b.id)) + ' ' + statusBadge(st) + '</h3>' +
         '<p class="info">' + esc(fmtDT(b.created_at)) + '</p>' +
