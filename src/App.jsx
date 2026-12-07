@@ -217,6 +217,7 @@ export default function App() {
     if (path === '/extra-students') return 'extra-students'
     if (path === '/pass-recovery') return 'pass-recovery'
     if (path === '/agreement') return 'agreement'
+    if (path === '/faq') return 'faq'
     if (path === '/shop') return 'shop-seller'
     if (path === '/cars') return 'car-seller'
     if (path !== '' && path !== '/') return 'provider-form'
@@ -226,7 +227,7 @@ export default function App() {
   })
   const [formSlug, setFormSlug] = useState(() => {
     const path = window.location.pathname.replace(/\/$/, '')
-    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/extra-students' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/shop' && path !== '/cars') return decodeURIComponent(path.slice(1))
+    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/extra-students' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/faq' && path !== '/shop' && path !== '/cars') return decodeURIComponent(path.slice(1))
     return null
   })
   const [providerId, setProviderId] = useState(null)
@@ -275,8 +276,8 @@ export default function App() {
     // entering the live-chat demo shows /demo-live-chat, entering
     // order tracking shows /track, entering pass recovery shows
     // /pass-recovery, entering the shop seller login shows /shop,
-    // entering the car seller login shows /cars, and leaving any
-    // of them returns to /.
+    // entering the car seller login shows /cars, entering FAQ shows
+    // /faq, and leaving any of them returns to /.
     const path = window.location.pathname.replace(/\/$/, '')
     const onAdmin = path === '/admin'
     const onTrack = path === '/track'
@@ -285,9 +286,10 @@ export default function App() {
     const onExtra = path === '/extra-students'
     const onPass = path === '/pass-recovery'
     const onAgreement = path === '/agreement'
+    const onFaq = path === '/faq'
     const onShop = path === '/shop'
     const onCars = path === '/cars'
-    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onExtra && !onPass && !onAgreement && !onShop && !onCars
+    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onExtra && !onPass && !onAgreement && !onFaq && !onShop && !onCars
     if (t === 'admin' && !onAdmin) window.history.replaceState(null, '', '/admin')
     else if (t === 'track' && !onTrack) window.history.replaceState(null, '', '/track')
     else if (t === 'demo-live-chat' && !onDemo) window.history.replaceState(null, '', '/demo-live-chat')
@@ -295,10 +297,11 @@ export default function App() {
     else if (t === 'extra-students' && !onExtra) window.history.replaceState(null, '', '/extra-students')
     else if (t === 'pass-recovery' && !onPass) window.history.replaceState(null, '', '/pass-recovery')
     else if (t === 'agreement' && !onAgreement) window.history.replaceState(null, '', '/agreement')
+    else if (t === 'faq' && !onFaq) window.history.replaceState(null, '', '/faq')
     else if (t === 'shop-seller' && !onShop) window.history.replaceState(null, '', '/shop')
     else if (t === 'car-seller' && !onCars) window.history.replaceState(null, '', '/cars')
     else if (t === 'provider-form' && param && !onForm) window.history.replaceState(null, '', '/' + param)
-    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'extra-students' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'shop-seller' && t !== 'car-seller' && (onAdmin || onTrack || onForm || onDemo || onDirect || onExtra || onPass || onAgreement || onShop || onCars)) window.history.replaceState(null, '', '/')
+    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'extra-students' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'faq' && t !== 'shop-seller' && t !== 'car-seller' && (onAdmin || onTrack || onForm || onDemo || onDirect || onExtra || onPass || onAgreement || onFaq || onShop || onCars)) window.history.replaceState(null, '', '/')
   }
   // Back to the page the customer actually came from (or nowhere on a
   // fresh load, in which case pages hide their back link).
@@ -355,7 +358,6 @@ export default function App() {
                   {helpOpen && (
                     <>
                       <a style={{ paddingLeft: 28 }} onClick={() => go('guides')}>Guides</a>
-                      <a style={{ paddingLeft: 28 }} onClick={() => go('faq')}>FAQ</a>
                       <a style={{ paddingLeft: 28 }} onClick={() => go('pass-recovery')}>Pass Recovery</a>
                       <a style={{ paddingLeft: 28 }} onClick={() => go('agreement')}>Customer Agreement</a>
                     </>
