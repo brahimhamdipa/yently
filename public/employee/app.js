@@ -569,6 +569,7 @@
   var empUnlocked = false; // true once the employee password is entered, or when the business has none set
   var passLocked = false;
   var records = [];
+  var recSearch = ''; // list search text, kept while typing
   var currentView = 'employees';
   var recordsTimer = null;
   var logEmployeeCode = null; // staff code preselected in Log Time, from an Employees card
@@ -1045,7 +1046,8 @@
     var el = $('view-records');
     if (!biz) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
     if (passLocked && !empUnlocked) { empGate(el, 'Records', renderRecords); return; }
-    el.innerHTML = '<h2>Records — ' + esc(biz.name) + '</h2><div id="records-list"><p class="info">Loading…</p></div>';
+    el.innerHTML = '<h2>Records — ' + esc(biz.name) + '</h2><div class="card search-bar"><input id="rec-search" type="text" placeholder="Search records by name, code, job, date or anything\u2026" value="' + esc(recSearch) + '"></div><div id="records-list"><p class="info">Loading…</p></div>';
+    $('rec-search').addEventListener('input', function (e) { recSearch = e.target.value; renderRecordsList(); });
     loadRecords().catch(function (e) {
       var l = $('records-list');
       if (l) l.innerHTML = '<p class="error">Error: ' + esc(e.message) + '</p>';
@@ -1064,6 +1066,14 @@
     var el = $('records-list');
     if (!el) return;
     if (!records.length) { el.innerHTML = '<div class="card"><p class="info">No records yet.</p></div>'; return; }
+    var q = recSearch.trim().toLowerCase();
+    var shown = !q ? records : records.filter(function (r) {
+      var d = r.data || {};
+      var hay = ['TM-' + r.id, r.status, fmtDT(r.created_at), JSON.stringify(Object.keys(d).map(function (k) { return d[k]; }))]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
+    if (q && !shown.length) { el.innerHTML = '<div class="card"><p class="info">No records match that search.</p></div>'; return; }
     var h = '';
     if (delErr) h += '<p class="error">' + esc(delErr) + '</p>';
     if (clearConfirm) {
@@ -1071,7 +1081,7 @@
     } else if (records.length) {
       h += '<div class="row"><button class="small danger" data-clear>Clear all records</button></div>';
     }
-    records.forEach(function (r) {
+    shown.forEach(function (r) {
       var d = r.data || {};
       var hrs = recordHours(r);
       var when = esc(d.date || '');
