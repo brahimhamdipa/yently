@@ -962,13 +962,24 @@
       '<label>Clock in</label><input id="lg-in" type="time" value="' + nowTime() + '">' +
       '<label>Clock out (optional)</label><input id="lg-out" type="time">' +
       '<label>Note (optional)</label><textarea id="lg-note" rows="3"></textarea>' +
-      '<div class="row"><button id="lg-submit">Log time</button></div>' +
+      '<div class="row"><button id="lg-submit">Log time</button><button id="lg-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="lg-err" hidden></p>' +
       '<div id="lg-done" style="margin-top:12px"></div></div>';
     var empSel = $('lg-emp');
     if (empSel) empSel.addEventListener('change', updateLogPassHint);
     updateLogPassHint();
     $('lg-submit').addEventListener('click', submitLog);
+    $('lg-clear').addEventListener('click', function () {
+      $('lg-emp').selectedIndex = 0;
+      $('lg-pass').value = '';
+      $('lg-date').value = todayStr();
+      $('lg-in').value = nowTime();
+      $('lg-out').value = '';
+      $('lg-note').value = '';
+      $('lg-err').hidden = true;
+      $('lg-done').innerHTML = '';
+      updateLogPassHint();
+    });
   }
   /* Warns when the picked employee has no password yet, so the
      employee knows to ask the owner instead of guessing. */
