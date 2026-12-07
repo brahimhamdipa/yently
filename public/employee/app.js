@@ -1157,6 +1157,15 @@
     }
     return null;
   }
+  function workedMinutes(d) { // exact worked minutes from the times, lunch taken off — the difference is measured from this, never from the rounded display hours
+    if (!d.clock_in || !d.clock_out) return null;
+    var a = parseHM(d.clock_in), b = parseHM(d.clock_out);
+    if (a == null || b == null) return null;
+    var m = b - a;
+    if (m < 0) m += 1440;
+    m -= Number(d.lunch_minutes) || 0;
+    return Math.max(m, 0);
+  }
   /* Scheduled vs actually worked, for one record card. The schedule
      is the snapshot taken at clock-in, so later Setup changes never
      rewrite history; records from before this upgrade have no
@@ -1175,7 +1184,10 @@
     if (d.clock_in && d.clock_out) {
       var worked = recordHours({ data: d });
       var diff = null;
-      if (worked != null && d.sched_hours != null && d.sched_hours !== '') diff = Math.round((Number(worked) - Number(d.sched_hours)) * 60);
+      if (d.sched_hours != null && d.sched_hours !== '') {
+        var wm = workedMinutes(d);
+        if (wm != null) diff = wm - Math.round(Number(d.sched_hours) * 60);
+      }
       lines += '<p class="info">Worked: ' + (worked != null ? worked + 'h' : '—') +
         (d.lunch_minutes ? ' (lunch ' + Number(d.lunch_minutes) + ' min taken off)' : '') +
         (diff != null ? ' · ' + fmtDiff(diff) : '') + '</p>';
