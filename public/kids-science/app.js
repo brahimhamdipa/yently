@@ -68,6 +68,7 @@
     }).catch(function () {});
   }
   var STUDENT_KEY = 'kids-science-student-' + SLUG;
+  var HOME_SESSION_KEY = 'yently-kids-home'; // bundle home page: {slug, student, pin} written after the family picks a kid there (PIN verified on the home page)
 
   /* Public by design: the same publishable key the main Yently site ships
      in its own pages. Used only for the database calls below. */
@@ -107,6 +108,7 @@
   var quizAnswered = false;
   var quizSaved = false;
   var quizTopicLabel = '';
+  var quizAnswers = []; // session review sheet: this round's answers, in memory only — reset in startQuiz
   // Setup state: which topic/question is awaiting an in-page removal.
   var removeTopicId = null;
   var removeQKey = null;
@@ -114,6 +116,10 @@
   var pinName = ''; // student awaiting PIN entry on the picker
   var delScoreId = null; // teacher scores: score id awaiting an in-page delete confirmation
   var delScoreErr = ''; // teacher scores: delete error to show on the next list render
+  var teacherList = null; // teacher scores: last fetched list — the list renders from here, so the filter and paging survive re-renders
+  var teacherFilter = ''; // teacher scores: student filter ('' = all students)
+  var teacherShown = 20; // teacher scores: how many rows are shown (20 per page + Show more)
+  var teacherClearMsg = ''; // teacher scores: clear result to show on the next list render
   try { playStudent = localStorage.getItem(STUDENT_KEY) || ''; } catch (e) {}
 
   function $(id) { return document.getElementById(id); }
@@ -264,6 +270,7 @@
     quizScore = 0;
     quizAnswered = false;
     quizSaved = false;
+    quizAnswers = [];
     renderPlay();
   }
   function encouragement(score, total) {
@@ -369,6 +376,13 @@
     if (startBtn) startBtn.addEventListener('click', startQuiz);
     var signOut = $('sign-out');
     if (signOut) signOut.addEventListener('click', function () {
+      /* Bundle school: signing out returns to the Kids home page,
+         where the family picks another kid (or signs out there). */
+      if (data && data.bundle) {
+        try { localStorage.removeItem(HOME_SESSION_KEY); } catch (e) {}
+        window.location.href = '/kids?s=' + encodeURIComponent(SLUG);
+        return;
+      }
       playStudent = '';
       studentPin = '';
       pinName = '';
@@ -429,7 +443,14 @@
         '<p style="text-align:center;font-size:20px">' + esc(encouragement(quizScore, total)) + '</p>' +
         '<p class="info" style="text-align:center">' + esc(playStudent) + ' · ' + esc(quizTopicLabel) + ' · ' + esc(playLevel) + '</p>' +
         '<div class="row" style="justify-content:center"><button id="quiz-again">Play again</button>' +
-        '<button id="quiz-change" class="secondary">Change topic</button></div></div>';
+        '<button id="quiz-change" class="secondary">Change topic</button></div>' +
+        '<div class="row" style="justify-content:center"><button id="review-view" class="secondary">📋 View my answers</button><button id="review-pdf" class="secondary">⬇️ Download as PDF</button></div></div>';
+      /* Session review sheet (end of quiz only): View opens the sheet
+         on screen, Download saves it as a PDF via the print window. */
+      var reviewView = $('review-view');
+      if (reviewView) reviewView.addEventListener('click', function () { openReviewSheet(); });
+      var reviewPdf = $('review-pdf');
+      if (reviewPdf) reviewPdf.addEventListener('click', function () { downloadReviewSheet(); });
       $('quiz-again').addEventListener('click', function () { startQuiz(); });
       $('quiz-change').addEventListener('click', function () {
         quiz = []; playLevel = ''; playFact = ''; renderPlay();
@@ -467,6 +488,10 @@
         quizPicked = Number(btn.getAttribute('data-choice'));
         quizAnswered = true;
         if (quizPicked === q.answer) quizScore++;
+        /* Session review sheet: remember this round's question, the
+           child's answer, the right answer and whether it was right —
+           in memory only, for the just-finished session. */
+        quizAnswers.push({ question: q.q, label: quizTopicLabel, picked: choices[quizPicked], answer: choices[q.answer], correct: quizPicked === q.answer });
         renderQuiz(el);
       });
     });
@@ -477,6 +502,71 @@
       renderQuiz(el);
     });
   }
+  /* ---------- Session review sheet ---------- */
+  /* At the end of a quiz the child can see every question again:
+     what they answered, the right answer, and a right/wrong mark.
+     In-memory only, for the just-finished session — nothing is
+     stored, and there is no gate: the session is over, so seeing
+     the answers cannot help cheat during play. */
+  function reviewRowsHtml() {
+    var rows = quizAnswers || [];
+    var html = '';
+    rows.forEach(function (a, i) {
+      html += '<div style="padding:10px 0;border-bottom:1px solid #f5f5f4;">' +
+        '<div><strong>' + (i + 1) + '.</strong> ' + esc(a.label || '') + ' <strong>' + esc(a.question || '') + '</strong></div>' +
+        '<div>Your answer: <strong>' + esc(a.picked == null ? '' : a.picked) + '</strong> &nbsp;•&nbsp; Right answer: <strong>' + esc(a.answer == null ? '' : a.answer) + '</strong> &nbsp;' +
+        (a.correct ? '<span style="color:#16a34a;font-weight:700;">✓ Right</span>' : '<span style="color:#dc2626;font-weight:700;">✗ Wrong</span>') + '</div></div>';
+    });
+    return html;
+  }
+  function reviewTitleHtml() {
+    return '<h2 style="margin:0 0 4px;">📋 ' + esc(playStudent) + ' — ' + esc(quizTopicLabel) + ' · ' + esc(playLevel) + '</h2>' +
+      '<p class="info" style="margin:0 0 12px;">' + esc(data && data.name ? data.name : '') + ' — Score: ' + quizScore + ' / ' + quizAnswers.length + '</p>';
+  }
+  function openReviewSheet() {
+    if ($('review-pop') || !quizAnswers || !quizAnswers.length) return;
+    var pop = document.createElement('div');
+    pop.id = 'review-pop';
+    pop.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;');
+    pop.innerHTML =
+      '<div style="background:#fff;color:#111827;border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">' +
+      reviewTitleHtml() + reviewRowsHtml() +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;"><button type="button" id="review-pop-pdf" class="secondary">⬇️ Download as PDF</button>' +
+      '<button type="button" id="review-pop-close" class="secondary">Close</button></div>' +
+      '</div>';
+    pop.onclick = function (ev) { if (ev.target === pop) document.body.removeChild(pop); };
+    document.body.appendChild(pop);
+    $('review-pop-close').onclick = function () { document.body.removeChild(pop); };
+    $('review-pop-pdf').onclick = function () { document.body.removeChild(pop); downloadReviewSheet(); };
+  }
+  /* Download as PDF — the same print path as the site's Reports:
+     the sheet is copied into #print-area and window.print() is
+     called; the browser's print window offers "Save as PDF". The
+     print stylesheet hides everything except #print-area. */
+  function downloadReviewSheet() {
+    if (!quizAnswers || !quizAnswers.length) return;
+    /* This folder's index.html has no #print-area (unlike arabic's),
+       so create it inside #app on first use — the print stylesheet
+       only shows a #print-area inside #app. */
+    var area = $('print-area');
+    if (!area) {
+      var app = $('app');
+      if (!app) return;
+      area = document.createElement('div');
+      area.id = 'print-area';
+      app.appendChild(area);
+    }
+    area.innerHTML = '<div style="font-family:system-ui,sans-serif;color:#111827;padding:8px;">' +
+      reviewTitleHtml() + reviewRowsHtml() + '</div>';
+    if (!$('review-print-style')) {
+      var st = document.createElement('style');
+      st.id = 'review-print-style';
+      st.textContent = '@media print { body > *:not(#app) { display: none !important; } #app > *:not(#print-area) { display: none !important; } #print-area { display: block; position: absolute; left: 0; top: 0; width: 100%; } #print-area button { display: none !important; } }';
+      document.head.appendChild(st);
+    }
+    window.print();
+  }
+
   var quizPicked = -1;
 
   /* ---------- Teacher (shared teacher password) ---------- */
@@ -514,56 +604,144 @@
     var el = $('view-teacher');
     el.innerHTML = '<h2>Teacher — Scores</h2><div class="card"><p class="info">Loading scores…</p></div>';
     rpc('list_kids_science_scores', { p_slug: SLUG, p_epass: teacherPass || '' }).then(function (rows) {
-      var list = rows || [];
-      var html = '<h2>Teacher — Scores</h2>' +
-        '<div class="row" style="margin-bottom:12px"><button id="scores-refresh" class="secondary">Refresh</button></div>';
-      if (delScoreErr) {
-        html += '<div class="card"><p class="error">Could not delete score: ' + esc(delScoreErr) + '</p></div>';
-        delScoreErr = '';
-      }
-      if (!list.length) {
-        html += '<div class="card"><p class="info">No scores yet. Scores appear here after a student finishes a quiz in Play.</p></div>';
-      } else {
-        html += '<div class="card"><table class="scores"><thead><tr><th>Student</th><th>Topic</th><th>Level</th><th>Score</th><th>Date</th><th></th></tr></thead><tbody>';
-        list.forEach(function (r) {
-          var when = r.created_at ? new Date(r.created_at).toLocaleString() : '';
-          var delHtml;
-          if (delScoreId === r.id) {
-            delHtml = '<span>Delete this score?</span> <button class="danger small" data-score-del-yes="' + r.id + '">Yes</button> <button class="secondary small" data-score-del-no>Keep</button>';
-          } else {
-            delHtml = '<button class="small danger" data-score-del="' + r.id + '">Delete</button>';
-          }
-          html += '<tr><td>' + esc(r.student_name) + '</td><td>' + esc(r.game) + '</td><td>' + esc(r.level) + '</td>' +
-            '<td><b>' + esc(r.score) + ' / ' + esc(r.total) + '</b></td><td>' + esc(when) + '</td><td>' + delHtml + '</td></tr>';
-        });
-        html += '</tbody></table></div>';
-      }
-      el.innerHTML = html;
-      $('scores-refresh').addEventListener('click', renderTeacher);
-      /* Delete a score: in-page tap-again confirm, same pattern as
-         the topic/question delete in Setup. Never a native confirm(). */
-      el.querySelectorAll('[data-score-del]').forEach(function (b) {
-        b.addEventListener('click', function () { delScoreId = Number(b.getAttribute('data-score-del')); renderTeacher(); });
-      });
-      el.querySelectorAll('[data-score-del-no]').forEach(function (b) {
-        b.addEventListener('click', function () { delScoreId = null; renderTeacher(); });
-      });
-      el.querySelectorAll('[data-score-del-yes]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var id = Number(b.getAttribute('data-score-del-yes'));
-          rpc('delete_kids_science_score', { p_slug: SLUG, p_epass: teacherPass || '', p_score_id: id }).then(function () {
-            delScoreId = null;
-            renderTeacher();
-          }).catch(function (err) {
-            delScoreId = null;
-            delScoreErr = err.message || 'request failed';
-            renderTeacher();
-          });
-        });
-      });
+      teacherList = rows || [];
+      renderTeacherList();
     }).catch(function (err) {
       el.innerHTML = '<h2>Teacher — Scores</h2><div class="card"><p class="error">Could not load scores: ' + esc(err.message) + '</p></div>';
     });
+  }
+  /* Teacher scores list: stacked rows (never a wide table — the old
+     table spilled outside its card on phone width), a per-student
+     filter, 20 rows per page with Show more, per-row Delete, and a
+     Clear button (filtered = that student only, no filter = all
+     scores). The list renders from teacherList so the filter and
+     paging survive re-renders; renderTeacher re-fetches for fresh data. */
+  function renderTeacherList() {
+    var el = $('view-teacher');
+    var list = teacherList || [];
+    var html = '<h2>Teacher — Scores</h2>' +
+      '<div class="row" style="margin-bottom:12px"><button id="scores-refresh" class="secondary">Refresh</button></div>';
+    if (teacherClearMsg) {
+      html += '<div class="card"><p class="info">' + esc(teacherClearMsg) + '</p></div>';
+      teacherClearMsg = '';
+    }
+    if (delScoreErr) {
+      html += '<div class="card"><p class="error">Could not delete score: ' + esc(delScoreErr) + '</p></div>';
+      delScoreErr = '';
+    }
+    if (!list.length) {
+      html += '<div class="card"><p class="info">No scores yet. Scores appear here after a student finishes a quiz in Play.</p></div>';
+      el.innerHTML = html;
+      $('scores-refresh').addEventListener('click', renderTeacher);
+      return;
+    }
+    /* Filter options come from the scores themselves, so a removed
+       student's old scores stay filterable. */
+    var names = [];
+    list.forEach(function (r) {
+      if (r.student_name && names.indexOf(r.student_name) === -1) names.push(r.student_name);
+    });
+    var filtered = teacherFilter ? list.filter(function (r) { return r.student_name === teacherFilter; }) : list;
+    html += '<div class="card"><div class="row" style="margin-bottom:12px"><label for="teacher-filter" style="margin:0">Student:</label>' +
+      '<select id="teacher-filter" style="flex:1;min-width:140px;margin:0"><option value="">All students</option>' +
+      names.map(function (n) { return '<option value="' + esc(n) + '"' + (teacherFilter === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
+      '</select><button id="teacher-clear" class="danger">' + (teacherFilter ? 'Clear ' + esc(teacherFilter) + '\'s scores' : 'Clear all scores') + '</button></div>' +
+      '<p class="info" style="margin:0 0 8px">Showing ' + Math.min(teacherShown, filtered.length) + ' of ' + filtered.length + ' score' + (filtered.length === 1 ? '' : 's') + (teacherFilter ? ' for ' + esc(teacherFilter) : '') + ' (newest first).</p>';
+    if (!filtered.length) {
+      html += '<p class="info">No scores for this student yet.</p></div>';
+    } else {
+      filtered.slice(0, teacherShown).forEach(function (r) {
+        var when = r.created_at ? new Date(r.created_at).toLocaleString() : '';
+        var delHtml;
+        if (delScoreId === r.id) {
+          delHtml = '<span>Delete this score?</span> <button class="danger small" data-score-del-yes="' + r.id + '">Yes</button> <button class="secondary small" data-score-del-no>Keep</button>';
+        } else {
+          delHtml = '<button class="small danger" data-score-del="' + r.id + '">Delete</button>';
+        }
+        html += '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 0;border-bottom:1px solid #f5f5f4;">' +
+          '<div><strong>' + esc(r.student_name || '') + '</strong> — ' + esc(r.game || '') + ' — ' + esc(r.level || '') + ' — <strong>' + esc(r.score) + ' / ' + esc(r.total) + '</strong><br>' +
+          '<span style="color:#6b7280;font-size:15px">' + esc(when) + '</span></div>' +
+          '<div>' + delHtml + '</div></div>';
+      });
+      if (filtered.length > teacherShown) {
+        html += '<div class="row" style="margin-top:12px"><button id="teacher-more" class="secondary">Show more (' + (filtered.length - teacherShown) + ' more)</button></div>';
+      }
+      html += '</div>';
+    }
+    el.innerHTML = html;
+    $('scores-refresh').addEventListener('click', renderTeacher);
+    var filterSel = $('teacher-filter');
+    if (filterSel) filterSel.addEventListener('change', function () {
+      teacherFilter = filterSel.value;
+      teacherShown = 20;
+      renderTeacherList();
+    });
+    var moreBtn = $('teacher-more');
+    if (moreBtn) moreBtn.addEventListener('click', function () {
+      teacherShown += 20;
+      renderTeacherList();
+    });
+    var clearBtn = $('teacher-clear');
+    if (clearBtn) clearBtn.addEventListener('click', function () { openClearScoresDialog(); });
+    /* Delete a score: in-page tap-again confirm, same pattern as
+       the topic/question delete in Setup. Never a native confirm(). */
+    el.querySelectorAll('[data-score-del]').forEach(function (b) {
+      b.addEventListener('click', function () { delScoreId = Number(b.getAttribute('data-score-del')); renderTeacher(); });
+    });
+    el.querySelectorAll('[data-score-del-no]').forEach(function (b) {
+      b.addEventListener('click', function () { delScoreId = null; renderTeacher(); });
+    });
+    el.querySelectorAll('[data-score-del-yes]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = Number(b.getAttribute('data-score-del-yes'));
+        rpc('delete_kids_science_score', { p_slug: SLUG, p_epass: teacherPass || '', p_score_id: id }).then(function () {
+          delScoreId = null;
+          renderTeacher();
+        }).catch(function (err) {
+          delScoreId = null;
+          delScoreErr = err.message || 'request failed';
+          renderTeacher();
+        });
+      });
+    });
+  }
+  /* Clear scores: in-page confirmation dialog (never a native
+     confirm()). With a student picked in the filter it clears only
+     that student's scores; with no filter it clears all scores for
+     this school. Behind the teacher-password gate (this only runs
+     after openTeacher unlocked). */
+  function openClearScoresDialog() {
+    if ($('clear-scores-pop')) return;
+    var scope = teacherFilter ? 'all scores for ' + teacherFilter : 'ALL scores for this school';
+    var pop = document.createElement('div');
+    pop.id = 'clear-scores-pop';
+    pop.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;');
+    pop.innerHTML =
+      '<div style="background:#fff;color:#111827;border-radius:12px;max-width:420px;width:100%;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,0.25);">' +
+      '<h3 style="margin:0 0 8px;font-size:18px;">Clear scores?</h3>' +
+      '<p style="margin:0 0 12px;">This clears ' + esc(scope) + '. This cannot be undone.</p>' +
+      '<div id="clear-scores-out"></div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" id="clear-scores-cancel" class="secondary">Cancel</button>' +
+      '<button type="button" id="clear-scores-yes" class="danger">Yes, clear</button></div>' +
+      '</div>';
+    pop.onclick = function (ev) { if (ev.target === pop) document.body.removeChild(pop); };
+    document.body.appendChild(pop);
+    $('clear-scores-cancel').onclick = function () { document.body.removeChild(pop); };
+    $('clear-scores-yes').onclick = function () {
+      var out = $('clear-scores-out');
+      if (out) out.innerHTML = '<p class="info">Clearing…</p>';
+      rpc('clear_kids_science_scores', { p_slug: SLUG, p_epass: teacherPass || '', p_student_name: teacherFilter || null }).then(function (res) {
+        var n = res && typeof res.deleted === 'number' ? res.deleted : 0;
+        document.body.removeChild(pop);
+        teacherClearMsg = 'Cleared ' + n + ' score' + (n === 1 ? '' : 's') + (teacherFilter ? ' for ' + teacherFilter : '') + '.';
+        teacherFilter = '';
+        teacherShown = 20;
+        delScoreId = null;
+        renderTeacher();
+      }).catch(function (err) {
+        if (out) out.innerHTML = '<p class="error">Could not clear scores: ' + esc(err.message || 'request failed') + '</p>';
+      });
+    };
   }
 
   /* ---------- Setup (owner login only: draft + Upload for approval) ---------- */
@@ -644,6 +822,41 @@
     var tabs = $('tabs');
     if (!tabs) return;
     tabs.insertAdjacentHTML('afterend', YENTLY_BADGE_TOP_HTML);
+  }
+  /* Bundle subject switcher: one login opens all 9 subjects, so a
+     child never has to go back to the start to change subject. A row
+     of chips under the tabs — "All subjects" goes back to the Kids
+     home page, the other 8 jump straight into that subject with the
+     same school. Shown only for bundle schools (data.bundle); the
+     standalone demo schools keep no switcher. Inline styles, like
+     the Yently badge above, so it works without a stylesheet change. */
+  var KIDS_SUBJECTS = [
+    { key: 'arabic', label: 'Arabic', icon: '🔤' },
+    { key: 'math', label: 'Math', icon: '🔢' },
+    { key: 'english', label: 'English', icon: '📖' },
+    { key: 'french', label: 'French', icon: '🇫🇷' },
+    { key: 'spanish', label: 'Spanish', icon: '🇪🇸' },
+    { key: 'science', label: 'Science', icon: '🔬' },
+    { key: 'geography', label: 'Geography', icon: '🌍' },
+    { key: 'coding', label: 'Coding', icon: '🤖' },
+    { key: 'reading', label: 'Reading', icon: '📚' }
+  ];
+  function showSubjectSwitcher() {
+    if ($('kids-subject-switcher')) return;
+    if (!data || !data.bundle) return;
+    var tabs = $('tabs');
+    if (!tabs) return;
+    var chipLink = 'display:inline-block;padding:6px 12px;margin:2px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;text-decoration:none;font-size:14px;font-weight:700;';
+    var chipHere = 'display:inline-block;padding:6px 12px;margin:2px;border-radius:999px;background:#2563eb;color:#fff;font-size:14px;font-weight:700;';
+    var chips = '<a href="/kids?s=' + encodeURIComponent(SLUG) + '" style="' + chipLink + '">🏠 All subjects</a>';
+    KIDS_SUBJECTS.forEach(function (s) {
+      if (s.key === 'science') {
+        chips += '<span style="' + chipHere + '">' + s.icon + ' ' + s.label + '</span>';
+      } else {
+        chips += '<a href="/kids-' + s.key + '?s=' + encodeURIComponent(SLUG) + '" style="' + chipLink + '">' + s.icon + ' ' + s.label + '</a>';
+      }
+    });
+    tabs.insertAdjacentHTML('afterend', '<div id="kids-subject-switcher" style="display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:960px;margin:8px auto 0;padding:0 8px;">' + chips + '</div>');
   }
   function addonsExtraCount() { return Math.max(0, studentLimit - 3); }
   function addonsExtraText() {
@@ -970,7 +1183,11 @@
        refreshed from the saved list. */
     function saveStudentsLive(next, out, done) {
       if (out) out.innerHTML = '<p class="info">Saving…</p>';
-      rpc('set_kids_science_students', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_students: next }).then(function (ok) {
+      /* Bundle school (one login for all 9 subjects): students are
+         shared, so the save goes through the bundle RPC, which
+         mirrors the list into all 9 subject rows. Standalone
+         schools keep their own per-subject RPC. */
+      rpc((data && data.bundle) ? 'set_kids_bundle_students' : 'set_kids_science_students', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_students: next }).then(function (ok) {
         if (ok !== true) throw new Error('not saved');
         draft.students = next.slice();
         if (data) data.students = next.slice();
@@ -995,7 +1212,7 @@
         if (draft.students.indexOf(nm) !== -1 && /^\d{4}$/.test(draft.student_pins[nm])) pins[nm] = draft.student_pins[nm];
       });
       if (out) out.innerHTML = '<p class="info">Saving PIN…</p>';
-      rpc('set_kids_science_student_pins', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_pins: pins }).then(function (ok) {
+      rpc((data && data.bundle) ? 'set_kids_bundle_student_pins' : 'set_kids_science_student_pins', { p_slug: SLUG, p_u: ownerCreds.u, p_p: ownerCreds.p, p_pins: pins }).then(function (ok) {
         if (ok !== true) throw new Error('not saved');
         draft.student_pins = pins;
         if (data) data.pin_students = Object.keys(pins);
@@ -1304,6 +1521,21 @@
         playStudent = '';
         try { localStorage.removeItem(STUDENT_KEY); } catch (e) {}
       }
+      /* Bundle home page: the family picked a kid there (PIN already
+         verified on the home page) — carry that pick into this
+         subject instead of asking again. The record RPC still checks
+         the PIN server-side when the score is saved, so a stale or
+         tampered session can play but never save a score. */
+      if (data.bundle) {
+        try {
+          var hs = JSON.parse(localStorage.getItem(HOME_SESSION_KEY) || 'null');
+          if (hs && hs.slug === SLUG && hs.student && data.students.indexOf(hs.student) !== -1) {
+            playStudent = hs.student;
+            studentPin = (data.pin_students || []).indexOf(hs.student) !== -1 ? String(hs.pin || '') : '';
+            try { localStorage.setItem(STUDENT_KEY, playStudent); } catch (e) {}
+          }
+        } catch (e) {}
+      }
       document.title = data.name || 'Kids Science';
       var logo = $('site-logo');
       if (data.logo) { logo.src = (/^https?:\/\//.test(data.logo) ? data.logo : BASE + data.logo); logo.hidden = false; }
@@ -1311,6 +1543,7 @@
       $('site-about').textContent = data.about || '';
       $('site-footer').innerHTML = YENTLY_BADGE_HTML;
       showYentlyBadgeTop();
+      showSubjectSwitcher();
       hideYentlyBadgeIfRemoved();
       rpc('kids_science_pass_status', { p_slug: SLUG }).then(function (s) {
         teacherUnlocked = !(s && s.has_pass);
