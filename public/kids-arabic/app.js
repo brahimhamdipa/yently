@@ -831,12 +831,18 @@
     tabs.insertAdjacentHTML('afterend', YENTLY_BADGE_TOP_HTML);
   }
   /* Bundle subject switcher: one login opens all 9 subjects, so a
-     child never has to go back to the start to change subject. A row
-     of chips under the tabs — "All subjects" goes back to the Kids
-     home page, the other 8 jump straight into that subject with the
-     same school. Shown only for bundle schools (data.bundle); the
-     standalone demo schools keep no switcher. Inline styles, like
-     the Yently badge above, so it works without a stylesheet change. */
+     child never has to go back to the start to change subject. One
+     compact dropdown button under the tabs — it shows the current
+     subject — instead of the old 4-row chip row, which pushed the page
+     content down on phone width. The menu is absolutely positioned
+     under the button, so opening it overlays the page instead of
+     pushing content down. "All subjects" goes back to the Kids home
+     page, the other 8 jump straight into that subject with the same
+     school — plain links, so the home session in localStorage carries
+     the picked kid over with no second login, exactly like the old
+     chips. Shown only for bundle schools (data.bundle); the standalone
+     demo schools keep no switcher. Inline styles, like the Yently
+     badge above, so it works without a stylesheet change. */
   var KIDS_SUBJECTS = [
     { key: 'arabic', label: 'Arabic', icon: '🔤' },
     { key: 'math', label: 'Math', icon: '🔢' },
@@ -853,17 +859,40 @@
     if (!data || !data.bundle) return;
     var tabs = $('tabs');
     if (!tabs) return;
-    var chipLink = 'display:inline-block;padding:6px 12px;margin:2px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;text-decoration:none;font-size:14px;font-weight:700;';
-    var chipHere = 'display:inline-block;padding:6px 12px;margin:2px;border-radius:999px;background:#2563eb;color:#fff;font-size:14px;font-weight:700;';
-    var chips = '<a href="/kids?s=' + encodeURIComponent(SLUG) + '" style="' + chipLink + '">🏠 All subjects</a>';
+    var here = null;
+    KIDS_SUBJECTS.forEach(function (s) { if (s.key === 'arabic') here = s; });
+    var btnStyle = 'border:0;background:#2563eb;color:#fff;border-radius:999px;padding:10px 18px;cursor:pointer;font-size:16px;font-weight:700;box-shadow:0 2px 8px rgba(37,99,235,.5);';
+    var itemLink = 'display:block;padding:12px 14px;border-radius:10px;color:#1a1d26;text-decoration:none;font-size:17px;font-weight:700;';
+    var itemHere = 'display:block;padding:12px 14px;border-radius:10px;background:#dbeafe;color:#1e3a8a;font-size:17px;font-weight:700;';
+    var items = '<a href="/kids?s=' + encodeURIComponent(SLUG) + '" style="' + itemLink + '">🏠 All subjects</a>';
     KIDS_SUBJECTS.forEach(function (s) {
       if (s.key === 'arabic') {
-        chips += '<span style="' + chipHere + '">' + s.icon + ' ' + s.label + '</span>';
+        items += '<span style="' + itemHere + '">✓ ' + s.icon + ' ' + s.label + '</span>';
       } else {
-        chips += '<a href="/kids-' + s.key + '?s=' + encodeURIComponent(SLUG) + '" style="' + chipLink + '">' + s.icon + ' ' + s.label + '</a>';
+        items += '<a href="/kids-' + s.key + '?s=' + encodeURIComponent(SLUG) + '" style="' + itemLink + '">' + s.icon + ' ' + s.label + '</a>';
       }
     });
-    tabs.insertAdjacentHTML('afterend', '<div id="kids-subject-switcher" style="display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:960px;margin:8px auto 0;padding:0 8px;">' + chips + '</div>');
+    tabs.insertAdjacentHTML('afterend',
+      '<div id="kids-subject-switcher" style="position:relative;max-width:960px;margin:8px auto 0;padding:0 8px;display:flex;justify-content:center;">' +
+      '<button id="kids-subject-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" style="' + btnStyle + '">' + (here ? here.icon + ' ' + here.label : '📚 Subjects') + ' ▾</button>' +
+      '<div id="kids-subject-menu" hidden style="position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);min-width:230px;max-width:calc(100vw - 24px);max-height:70vh;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:6px;z-index:60;">' + items + '</div>' +
+      '</div>');
+    var menuBtn = $('kids-subject-menu-btn');
+    var menu = $('kids-subject-menu');
+    var setMenuOpen = function (open) {
+      menu.hidden = !open;
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    menuBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      setMenuOpen(menu.hidden);
+    });
+    document.addEventListener('click', function (ev) {
+      if (!menu.hidden && !$('kids-subject-switcher').contains(ev.target)) setMenuOpen(false);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !menu.hidden) setMenuOpen(false);
+    });
   }
   function addonsExtraCount() { return Math.max(0, studentLimit - 3); }
   function addonsExtraText() {
@@ -1435,6 +1464,15 @@
   var toTop = $('to-top');
   if (toTop) {
     toTop.addEventListener('click', function () { window.scrollTo(0, 0); });
+    /* The button is fixed at the bottom of the screen, so when it is
+       always visible it floats over the kid picker at the top of the
+       page on phone width (it covered the Leo button). Show it only
+       once the page has been scrolled down — at the top there is
+       nothing to scroll back to, and the scroll event hides it again
+       as soon as the page returns to the top. */
+    var showToTop = function () { toTop.style.display = window.scrollY > 200 ? '' : 'none'; };
+    window.addEventListener('scroll', showToTop, { passive: true });
+    showToTop();
   }
   if (!SLUG) {
     $('site-name').textContent = 'School not found — المدرسة غير موجودة';
