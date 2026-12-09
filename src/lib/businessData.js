@@ -18,15 +18,9 @@ import { insertDirectUploadOrder } from './directUploadData'
 import { insertReportsOrder } from './reportsData'
 import { insertBrandingOrder } from './brandingData'
 import { insertCarOrder } from './carOrderData'
-import { insertKidsMathOrder } from './kidsMathData'
-import { insertKidsEnglishOrder } from './kidsEnglishData'
-import { insertKidsArabicOrder } from './kidsArabicData'
-import { insertKidsFrenchOrder } from './kidsFrenchData'
-import { insertKidsSpanishOrder } from './kidsSpanishData'
-import { insertKidsScienceOrder } from './kidsScienceData'
-import { insertKidsGeographyOrder } from './kidsGeographyData'
-import { insertKidsCodingOrder } from './kidsCodingData'
-import { insertKidsReadingOrder } from './kidsReadingData'
+// Phase 8: the per-subject order inserters (kids<Subject>Data.js)
+// are gone with /extra-students — the 9 kids-extra-* lines were
+// their only callers. INSERT_BY_KEY below holds the live map.
 import { insertKidsBundleOrder } from './kidsBundleData'
 import { createOrderTracking, TABLE_BY_KEY } from './orderTracking'
 import { ADDON_SYSTEM_LABELS } from './addonSystems'
@@ -57,21 +51,10 @@ import {
   CAR_ONETIME_PLAN_KEY,
   CAR_MONTHLY_PLAN_KEY,
   isKidsBundlePlanKey,
-  isKidsExtraPlanKey,
-  KIDS_BASE_PRICE,
   KIDS_INCLUDED_STUDENTS,
   KIDS_EXTRA_KID_PRICE,
   KIDS_BUNDLE_PLAN_KEY,
   KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE,
-  KIDS_EXTRA_MATH_PLAN_KEY,
-  KIDS_EXTRA_ENGLISH_PLAN_KEY,
-  KIDS_EXTRA_ARABIC_PLAN_KEY,
-  KIDS_EXTRA_FRENCH_PLAN_KEY,
-  KIDS_EXTRA_SPANISH_PLAN_KEY,
-  KIDS_EXTRA_SCIENCE_PLAN_KEY,
-  KIDS_EXTRA_GEOGRAPHY_PLAN_KEY,
-  KIDS_EXTRA_CODING_PLAN_KEY,
-  KIDS_EXTRA_READING_PLAN_KEY,
 } from './BusinessCartContext'
 
 // Data layer for the unified Business Systems cart. Checkout inserts
@@ -90,9 +73,10 @@ import {
 // because each plan is a different product with a different
 // follow-up. No payment is taken here. The 9 kids_<subject>_order
 // tables are dormant since the bundle replaced the per-subject
-// plans — new Kids orders land in kids_bundle_order. Extra
-// Students lines still write into their subject's table until
-// Phase 8 retires /extra-students.
+// plans — new Kids orders land in kids_bundle_order. Phase 8
+// retired /extra-students and the 9 kids-extra-* lines, so the
+// per-subject Kids order tables have no writers left — extra
+// students ride on the Kids Bundle line now.
 //
 // System keys -> the name the owner sees in an add-on order's
 // subject and note. One list for all add-ons (see
@@ -135,25 +119,13 @@ const INSERT_BY_KEY = {
   [CAR_MONTHLY_PLAN_KEY]: insertCarOrder,
   // The 9 per-subject Kids plans left sale with the bundle — their
   // keys are deliberately NOT here. New Kids orders go through the
-  // bundle key below, into kids_bundle_order.
+  // bundle key below, into kids_bundle_order. The 9 Extra Students
+  // entries left with Phase 8, when /extra-students was retired;
+  // their inserters (kids<Subject>Data.js) are deleted too.
   [KIDS_BUNDLE_PLAN_KEY]: insertKidsBundleOrder,
-  // Extra Students lines land in the SAME table as their subject's
-  // Kids page (kids_<subject>_order) — they are extra places for an
-  // existing school, not a new school. No new tables, no new insert
-  // fns; the subject's insert fn tells them apart by the
-  // isExtraStudents email marker (see below).
-  [KIDS_EXTRA_MATH_PLAN_KEY]: insertKidsMathOrder,
-  [KIDS_EXTRA_ENGLISH_PLAN_KEY]: insertKidsEnglishOrder,
-  [KIDS_EXTRA_ARABIC_PLAN_KEY]: insertKidsArabicOrder,
-  [KIDS_EXTRA_FRENCH_PLAN_KEY]: insertKidsFrenchOrder,
-  [KIDS_EXTRA_SPANISH_PLAN_KEY]: insertKidsSpanishOrder,
-  [KIDS_EXTRA_SCIENCE_PLAN_KEY]: insertKidsScienceOrder,
-  [KIDS_EXTRA_GEOGRAPHY_PLAN_KEY]: insertKidsGeographyOrder,
-  [KIDS_EXTRA_CODING_PLAN_KEY]: insertKidsCodingOrder,
-  [KIDS_EXTRA_READING_PLAN_KEY]: insertKidsReadingOrder,
 }
 
-// items = [{key, name, price, extraKids, schoolSlug}]. Places each
+// items = [{key, name, price, extraKids}]. Places each
 // item in cart order and returns the placed items. If any insert
 // throws, the error propagates — items placed before the failure stay
 // placed, and the caller reports the error.
@@ -170,31 +142,21 @@ const INSERT_BY_KEY = {
 // rows are grandfathered: their stored price is never touched,
 // only new orders use the new price.
 //
-// Extra Students lines (kids-extra-<subject>) are extra places for
-// a school that already exists. They insert into the SAME table as
-// their subject's Kids page, with plan = the line name, price =
-// $1 x N and extra_kids = N — and NO tracking code (exactly like the
-// direct /extra-students requests, which never had one). The note
-// gains a line naming the school slug and the policy: the places are
-// free for the rest of this month, and the new monthly amount
-// ($5 + $1 x N) starts with the NEXT payment. Nothing is charged
-// here and paid_extra_kids is NOT touched — the admin still switches
-// the places on in All Passes, exactly as for a direct request. The
-// owner email is marked isExtraStudents so the subject reads
-// "Extra Students — <Subject> — <name>" instead of a new-school
-// order. A line stepped down to 0 places is SKIPPED: no $0 row, no
-// email, no tracking code, and it does not appear in the placed
-// items (so the confirmation never shows it).
+// Extra Students lines (kids-extra-<subject>) were extra places for
+// a school that already existed — they are RETIRED with Phase 8
+// (/extra-students deleted). Extra students are part of the Kids
+// Bundle line now: the bundle insert below carries extra_kids, and
+// the admin still switches the places on in All Passes (the bundle
+// order does NOT touch paid_extra_kids by itself). Historic Extra
+// Students orders stay readable in Admin (their note line and the
+// isExtraStudents email flag are untouched history).
 //
 // Bundle note (owner's call 2026-11-09): when 2+ plans are ordered
 // together, every per-plan owner email also carries the discounted
 // monthly total, so the owner sees what the customer actually pays
 // (e.g. Restaurant $40 + POS $50 = $90 list, 10% off = $81/month) —
 // not just that plan's list price. Order rows still keep list
-// prices; only the email gains the line. Extra Students lines are
-// excluded from the bundle tiers and discount (see bundleFor), but
-// their $1-per-place amount is inside bundle.total, so the bundle
-// line still states the full monthly amount from the next payment.
+// prices; only the email gains the line.
 export async function placeBusinessOrder({ name, email, phone, note, items }) {
   const placed = []
   const bundle = bundleFor(items || [])
@@ -226,16 +188,7 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
     const insert = INSERT_BY_KEY[item.key]
     if (!insert) throw new Error('Unknown business plan: ' + item.key)
     const isBundle = isKidsBundlePlanKey(item.key)
-    const isExtra = isKidsExtraPlanKey(item.key)
-    const extraKids = (isBundle || isExtra) ? Math.max(0, Number(item.extraKids) || 0) : 0
-    if (isExtra && extraKids === 0) continue
-    const schoolSlug = isExtra ? String(item.schoolSlug || '') : ''
-    const newMonthlyTotal = isExtra ? KIDS_BASE_PRICE + extraKids * KIDS_EXTRA_KID_PRICE : null
-    const extraNoteLine = isExtra
-      ? (schoolSlug
-        ? `Extra students for school "${schoolSlug}" — free for the rest of this month; new monthly amount $${newMonthlyTotal}/month starts with the next payment.`
-        : `Extra students — free for the rest of this month; new monthly amount $${newMonthlyTotal}/month starts with the next payment.`)
-      : null
+    const extraKids = isBundle ? Math.max(0, Number(item.extraKids) || 0) : 0
     // A Clean Link, Golden Link or Your Own Domain add-on line
     // (isAddon, from a shop's Setup page): the line is an add-on to
     // the payment the customer already has — free for the rest of
@@ -367,7 +320,7 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
       : isCarMonthly
         ? 'YENTLY Car Seller monthly — first month free; $20/month starts with the next payment. Unlimited listings while subscribed.'
         : null
-    const noteLine = bundleKidsNoteLine || extraNoteLine || cleanNoteLine || directNoteLine || reportsNoteLine || tvNoteLine || chatNoteLine || brandingNoteLine || carNoteLine
+    const noteLine = bundleKidsNoteLine || cleanNoteLine || directNoteLine || reportsNoteLine || tvNoteLine || chatNoteLine || brandingNoteLine || carNoteLine
     const itemNote = noteLine ? (note ? `${note}\n${noteLine}` : noteLine) : note
     await insert({
       customer_name: name,
@@ -376,7 +329,7 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
       plan: item.name,
       price: item.price,
       note: itemNote,
-      ...((isBundle || isExtra) ? { extra_kids: extraKids } : {}),
+      ...(isBundle ? { extra_kids: extraKids } : {}),
       ...(isBundle ? { term: isBundleYearly ? 'yearly' : 'monthly' } : {}),
       ...(isCleanAddon ? { system: cleanSystem, shop_slug: cleanShopSlug, clean_slug: cleanSlug } : {}),
     }, {
@@ -395,11 +348,6 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
         ...(isBundleYearly
           ? { new_yearly_total: `New yearly amount: $${Number(item.price).toFixed(2)}/year — starts after the free month.` }
           : { new_monthly_total: `New monthly amount: $${Number(item.price).toFixed(2)}/month — starts with the next payment; first month free.` }),
-      } : {}),
-      ...(isExtra ? {
-        isExtraStudents: true,
-        school_slug: schoolSlug,
-        new_monthly_total: `New monthly amount: $${newMonthlyTotal}/month — starts with the next payment; free for the rest of this month.`,
       } : {}),
       ...(isCleanAddon ? {
         isCleanAddon: true,
@@ -449,17 +397,17 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
         new_monthly_total: 'New monthly amount: $20/month — starts with the next payment; first month free.',
       } : {}),
     })
-    // Tracking row for this plan — EXCEPT Extra Students lines and
-    // Clean Link / Direct Upload / Reports / TV Gallery / Live Chat
-    // / Remove Branding add-on lines, which get no tracking
-    // code at all (no warning either). The
+    // Tracking row for this plan — EXCEPT Clean Link / Direct
+    // Upload / Reports / TV Gallery / Live Chat / Remove Branding
+    // add-on lines, which get no tracking code at all (no warning
+    // either). The
     // insert above returns no id (submitAndNotify inserts with no
     // .select()), so the RPC finds the just-placed row server-side
     // (orderId null). createOrderTracking never throws and returns
     // null on failure — the order is already placed at this point
     // and stays placed either way.
     let tracking_code = null
-    if (!isExtra && !isCleanAddon && !isDirectAddon && !isReportsAddon && !isTvAddon && !isChatAddon && !isBrandingAddon) {
+    if (!isCleanAddon && !isDirectAddon && !isReportsAddon && !isTvAddon && !isChatAddon && !isBrandingAddon) {
       const orderTable = TABLE_BY_KEY[item.key]
       if (!orderTable) {
         console.warn('No tracking order table for plan key ' + item.key + ' — order placed without tracking')
