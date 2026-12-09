@@ -233,7 +233,7 @@
     /* Step 3: all 9 subjects, one tap each. The picked kid carries
        into every subject — no second login, no second PIN. */
     html += '<div class="card"><h2>🎉 Hi ' + esc(student) + '! Pick a subject:</h2>' +
-      '<p class="info">One login opens all 9 subjects — tap one to play. Use the subject chips at the top of any subject to switch, or come back here.</p></div>' +
+      '<p class="info">One login opens all 9 subjects — tap one to play. Use the subject dropdown menu at the top of any subject to switch, or come back here.</p></div>' +
       '<div class="subject-grid">';
     SUBJECTS.forEach(function (s) {
       html += '<a class="subject-card" href="/kids-' + s.key + '?s=' + encodeURIComponent(SLUG) + '">' +
@@ -263,6 +263,12 @@
   var toTop = $('to-top');
   if (toTop) {
     toTop.addEventListener('click', function () { window.scrollTo(0, 0); });
+    /* Same as the subject apps: the button is fixed at the bottom of
+       the screen, so always-visible it floats over content at the top
+       of the page on phone width. Show it only once scrolled down. */
+    var showToTop = function () { toTop.style.display = window.scrollY > 200 ? '' : 'none'; };
+    window.addEventListener('scroll', showToTop, { passive: true });
+    showToTop();
   }
   if (!SLUG) {
     $('site-name').textContent = 'Yently Kids — home not found';
