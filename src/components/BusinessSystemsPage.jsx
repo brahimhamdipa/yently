@@ -10,7 +10,7 @@ import { loadSystemSwitches, isSystemOff } from '../lib/systemSwitches'
 // Simple Website $10, TV Gallery $2, Live Chat $3, Clean Link $5 — all per month,
 // first month free). Extra Students is a Kids add-on: $1/month per
 // extra student beyond the first 3 included in the $5/month Kids
-// price, no free month on Kids. No Add to cart here on purpose: each ad page
+// price — first month free on the bundle. No Add to cart here on purpose: each ad page
 // has its own. Bundle tiers (2 plans 10% off, 3 plans 15% off, 4+
 // plans 20% off) apply automatically in My Cart. "Learning Systems"
 // below Add-ons mirrors the Kids ☰ submenu (KidsMenu.jsx): every
@@ -36,7 +36,7 @@ const ADDONS = [
   { name: 'Clean Link', price: 5, blurb: 'Your shop at a clean address — yently.com/your-name. Golden Link and Your Own Domain coming soon.', tab: 'clean-link' },
   { name: 'TV Gallery', price: 2, blurb: 'Your pictures on the big screen — slideshow and one-picture display.', tab: 'tv-gallery' },
   { name: 'Live Chat', price: 3, blurb: 'A chat bubble on your website — every message to your email.', tab: 'live-chat' },
-  { name: 'Extra Students', price: 1, blurb: '$1/month per extra student — the first 3 are included in the $5/month Kids price.', href: '/extra-students' },
+  { name: 'Extra Students', price: 1, blurb: '$1/month per extra student — the first 3 are included in the $5/month Kids Bundle price.', href: '/extra-students' },
   { name: 'Direct Upload', price: 5, blurb: 'Your uploads go live straight away — no waiting for approval.', tab: 'direct-upload' },
   { name: 'Reports', price: 5, blurb: 'Your orders and bookings, counted and totalled — with dates, filters, print and PDF.', tab: 'reports' },
   { name: 'Remove Branding', price: 5, blurb: 'Take the "Powered by Yently" banners off the top and bottom of your page — your page, nothing about Yently.', tab: 'branding' },
@@ -160,7 +160,7 @@ export default function BusinessSystemsPage({ go }) {
 
       <div className="hero-card">
         <h3>Yently Kids Systems</h3>
-        <p style={{ margin: '4px 0 12px' }}>Learning that feels like play — nine subjects, one link per school.</p>
+        <p style={{ margin: '4px 0 12px' }}>Learning that feels like play — all 9 subjects for $5/month or $50/year, first month free.</p>
         <button type="button" onClick={() => go && go('kids-hub')}>See Yently Kids →</button>
       </div>
 

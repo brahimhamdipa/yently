@@ -48,7 +48,7 @@ const FAQ_SECTIONS = [
         q: 'How much does a system cost?',
         a: [
           'Restaurant is $40/month and POS is $50/month. Barber, Dealer, Employee, Bodyshop, Houses, Doctor, Holiday, Car Rental, Laundry and Gym are $20/month each. Simple Website is $10/month. The first month is free on every system.',
-          'Buy more than one and you save automatically — no code needed: 2 plans get 10% off, 3 plans get 15% off, and 4 or more plans get 20% off. Add-ons and Yently Kids subjects count toward the discount too.',
+          'Buy more than one and you save automatically — no code needed: 2 plans get 10% off, 3 plans get 15% off, and 4 or more plans get 20% off. Add-ons and the Yently Kids Bundle count toward the discount too.',
         ],
       },
       {
@@ -78,11 +78,11 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: 'What is Yently Kids?',
-        a: 'Learning systems for children: Math, English, Arabic, French, Spanish, Science, Geography, Coding and Reading. Each subject is its own school page with lessons, exercises and scores — built for schools, and for families learning at home.',
+        a: 'Nine learning subjects — Math, English, Arabic, French, Spanish, Science, Geography, Coding and Reading — under one plan and one family login. Each subject has its own lessons, exercises and scores, and each child keeps their own student PIN and scores — built for schools, and for families learning at home.',
       },
       {
         q: 'How much does Yently Kids cost?',
-        a: 'Each subject is $5/month for your first 3 students, plus $1/month for each extra student. There is no first month free on Yently Kids, and cancelling is always free — your school stays live until the end of the month you have paid for.',
+        a: 'All 9 subjects for $5/month or $50/year — first 3 students included, +$1/month (+$10/year) for each extra student. The first month is free, and cancelling is always free — your family\'s subjects stay live until the end of the period you have paid for.',
       },
       {
         q: 'How do student PINs work?',
@@ -98,7 +98,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: 'How does a school get set up?',
-        a: 'Order the subjects your school wants and we set your school page up for you. Then, in Setup, you add your students and their PINs, and the students can start learning straight away. If you need more student places later, order Extra Students from the same page.',
+        a: 'Order the Yently Kids Bundle and we set your family\'s page up for you — one login opens all 9 subjects. Then, in Setup, you add your students and their PINs, and the students can start learning straight away. If you need more student places later, order Extra Students from the same page.',
       },
     ],
   },
@@ -153,7 +153,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: 'How do I cancel an order?',
-        a: 'Cancelling is free, any time. You can cancel from the Track Order page, or tell us on the Contact Us page. For a business system or a Kids subject, the service stays live until the end of the month you have paid for.',
+        a: 'Cancelling is free, any time. You can cancel from the Track Order page, or tell us on the Contact Us page. For a business system or the Yently Kids Bundle, the service stays live until the end of the period you have paid for.',
       },
     ],
   },
@@ -182,7 +182,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: 'Do add-ons count toward the bundle discount?',
-        a: 'Yes. Add-ons and Yently Kids subjects count toward the bundle tiers — 10% off two plans, 15% off three, 20% off four or more — and the saving is applied automatically.',
+        a: 'Yes. Add-ons and the Yently Kids Bundle count toward the bundle tiers — 10% off two plans, 15% off three, 20% off four or more — and the saving is applied automatically.',
       },
     ],
   },

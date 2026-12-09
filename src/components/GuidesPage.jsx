@@ -37,7 +37,7 @@ const PRICE_GROUPS = [
   {
     title: 'Yently Kids',
     rows: [
-      { name: 'Any subject', blurb: 'Math, English, Arabic, French, Spanish, Science, Geography, Coding, Reading — $5/month per subject for your first 3 students, +$1/month for each extra student', price: 5, firstMonth: 'No free month', tab: 'kids-hub' },
+      { name: 'Yently Kids Bundle', blurb: 'Math, English, Arabic, French, Spanish, Science, Geography, Coding, Reading — all 9 subjects for $5/month or $50/year, first 3 students included, +$1/month (+$10/year) for each extra student', price: 5, tab: 'kids-hub' },
     ],
   },
 ]
@@ -88,7 +88,7 @@ export default function GuidesPage({ go }) {
 
       <div className="form-card wide">
         <h3>Prices &amp; offers</h3>
-        <p>Every plan below is per month. The first month is free on every plan except Yently Kids, which has no free month. There is no setup fee, and there is no commission on what you sell — ever.</p>
+        <p>Every plan below is per month. The first month is free on every plan, including Yently Kids. There is no setup fee, and there is no commission on what you sell — ever.</p>
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
             <thead>
@@ -118,7 +118,7 @@ export default function GuidesPage({ go }) {
         </div>
         <div style={{ background: '#fff8e1', border: '1px solid #f5c542', borderRadius: 10, padding: '12px 14px', marginTop: 14 }}>
           <b>Bundle &amp; save — your saving is applied automatically, no code needed.</b>
-          <p style={{ margin: '6px 0 0' }}>2 plans: 10% off &nbsp;·&nbsp; 3 plans: 15% off &nbsp;·&nbsp; 4 or more plans: 20% off. Add-ons and Yently Kids subjects count too. For example, Restaurant $40 + POS $50 is $90 — with 10% off you pay $81/month.</p>
+          <p style={{ margin: '6px 0 0' }}>2 plans: 10% off &nbsp;·&nbsp; 3 plans: 15% off &nbsp;·&nbsp; 4 or more plans: 20% off. Add-ons and the Yently Kids Bundle count too. For example, Restaurant $40 + POS $50 is $90 — with 10% off you pay $81/month.</p>
         </div>
       </div>
 
