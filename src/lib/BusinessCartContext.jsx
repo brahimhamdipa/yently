@@ -283,11 +283,13 @@ export const KIDS_READING_PLAN_PRICE = KIDS_BASE_PRICE
 // ALREADY has that subject's Kids page. Base price $0 — the line
 // only adds student places, at $1/month each, so the line price is
 // $1 x the number of places (see kidsExtraLinePrice). It is a
-// separate plan from the Kids page itself: the school's $5/month
-// (first 3 students) is a different line, already in the cart or
-// already paid for. No first month free on Extra Students lines.
-// The places are free for the rest of this month — the new monthly
-// amount ($5 + $1 x places) starts with the NEXT payment (see
+// separate plan from the Kids Bundle itself: the school's bundle
+// price ($5/month or $50/year, first 3 students) is a different
+// line, already in the cart or already paid for. No first month
+// free on Extra Students lines.
+// The places are free for the rest of this month — the new amount
+// ($5 + $1 x places a month, or $50 + $10 x places a year) starts
+// with the NEXT payment (see
 // businessData.js); nothing is charged here, carts record orders +
 // email only. (The Kids Bundle itself DOES have a first month free
 // — that is the bundle line, not an Extra Students line.)
@@ -461,8 +463,8 @@ export const BUSINESS_PLANS = {
 // billable plans count: 2 plans in the cart = 10% off the
 // total, 3 plans = 15%, 4 or more = 20%. Extra Students lines do
 // NOT count toward the tiers and are NOT discounted — they only add
-// places to a school that already pays its $5/month, so discounting
-// them would discount the same school twice. Clean Link, Direct
+// places to a school that already pays its Kids Bundle price, so
+// discounting them would discount the same school twice. Clean Link, Direct
 // Upload, Reports, TV Gallery, Live Chat and Remove Branding
 // add-on lines (isAddon,
 // from a shop's Setup page) behave

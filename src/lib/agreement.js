@@ -6,8 +6,8 @@ import { supabase } from './supabaseClient'
 // email all show exactly the same agreement. Bump the version (and
 // the date) whenever the text changes — old signatures stay on the
 // version they signed.
-export const AGREEMENT_VERSION = 'v1'
-export const AGREEMENT_DATE = '2026-11-23'
+export const AGREEMENT_VERSION = 'v2'
+export const AGREEMENT_DATE = '2026-12-08'
 
 export const AGREEMENT_SECTIONS = [
   {
@@ -20,15 +20,15 @@ export const AGREEMENT_SECTIONS = [
   {
     title: '2. Prices and payment',
     body: [
-      'Prices are listed on yently.com and are in US dollars, per month, per system or add-on. Yently may change any price, plan or feature at any time. A price change applies from your next payment — never to a month you have already paid for — and Yently will tell you before the new price applies.',
+      'Prices are listed on yently.com and are in US dollars, per month or per year, per system or add-on. Yently may change any price, plan or feature at any time. A price change applies from your next payment — never to a month or year you have already paid for — and Yently will tell you before the new price applies.',
       'No payment is taken before Yently officially opens for payments. While Yently is not yet taking payments, your order is an expression of interest: Yently sets your page up, and payment starts when Yently begins collecting payments and tells you how to pay. If a payment method is ever needed, Yently will ask for it — Yently never takes money without telling you first.',
-      'When payments have started, your monthly amount is charged at the start of each month for that month. Bundle discounts, free months and extra-student charges are as listed on the page where you ordered.',
+      'When payments have started, your amount is charged at the start of each month or year, for that month or year. Bundle discounts, free months and extra-student charges are as listed on the page where you ordered.',
     ],
   },
   {
     title: '3. Free first month',
     body: [
-      'Where a system or add-on says "first month free", the first month costs nothing. The free month starts when your page is set up. Yently Kids has no free month: the first month is charged at the listed price.',
+      'Where a system or add-on says "first month free", the first month costs nothing. The free month starts when your page is set up. The Yently Kids Bundle\'s first month is free too — the free month comes first, then your chosen monthly or yearly term starts.',
       'Add-ons bought later (for example a Clean Link added to a page you already have) are free for the rest of the current month and join your existing monthly amount from the next payment.',
     ],
   },
@@ -36,7 +36,7 @@ export const AGREEMENT_SECTIONS = [
     title: '4. Cancellation — free, any time',
     body: [
       'You can cancel any system or add-on at any time, free of charge — there is no cancellation fee and no minimum term. Tell Yently, or use the cancellation form on the order tracking page.',
-      'When you cancel, your page stays live until the end of the month you have already paid for, and no further charges are made. The current month is not refunded unless Yently agrees otherwise. If you cancel during a free month, nothing is charged at all.',
+      'When you cancel, your page stays live until the end of the period you have already paid for, and no further charges are made. The current month or year is not refunded unless Yently agrees otherwise. If you cancel during a free month, nothing is charged at all.',
     ],
   },
   {
