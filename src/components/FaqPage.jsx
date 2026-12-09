@@ -98,7 +98,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: 'How does a school get set up?',
-        a: 'Order the Yently Kids Bundle and we set your family\'s page up for you — one login opens all 9 subjects. Then, in Setup, you add your students and their PINs, and the students can start learning straight away. If you need more student places later, order Extra Students from the same page.',
+        a: 'Order the Yently Kids Bundle and we set your family\'s page up for you — one login opens all 9 subjects. Then, in Setup, you add your students and their PINs, and the students can start learning straight away. If you need more student places later, just ask Yently — extra places are switched on for your family for $1/month each.',
       },
     ],
   },

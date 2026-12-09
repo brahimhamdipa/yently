@@ -8,9 +8,9 @@ import { loadSystemSwitches, isSystemOff } from '../lib/systemSwitches'
 // POS $50, Barber $20, Dealer $20, Employee $20, Bodyshop $20, Houses $20,
 // Doctor $20, Holiday $20, Car Rental $20, Laundry $20, Gym $20,
 // Simple Website $10, TV Gallery $2, Live Chat $3, Clean Link $5 — all per month,
-// first month free). Extra Students is a Kids add-on: $1/month per
-// extra student beyond the first 3 included in the $5/month Kids
-// price — first month free on the bundle. No Add to cart here on purpose: each ad page
+// first month free). Extra students are part of the Kids Bundle:
+// +$1/month per student beyond the first 3 included in the
+// $5/month price (first month free on the bundle). No Add to cart here on purpose: each ad page
 // has its own. Bundle tiers (2 plans 10% off, 3 plans 15% off, 4+
 // plans 20% off) apply automatically in My Cart. "Learning Systems"
 // below Add-ons mirrors the Kids ☰ submenu (KidsMenu.jsx): every
@@ -36,7 +36,6 @@ const ADDONS = [
   { name: 'Clean Link', price: 5, blurb: 'Your shop at a clean address — yently.com/your-name. Golden Link and Your Own Domain coming soon.', tab: 'clean-link' },
   { name: 'TV Gallery', price: 2, blurb: 'Your pictures on the big screen — slideshow and one-picture display.', tab: 'tv-gallery' },
   { name: 'Live Chat', price: 3, blurb: 'A chat bubble on your website — every message to your email.', tab: 'live-chat' },
-  { name: 'Extra Students', price: 1, blurb: '$1/month per extra student — the first 3 are included in the $5/month Kids Bundle price.', href: '/extra-students' },
   { name: 'Direct Upload', price: 5, blurb: 'Your uploads go live straight away — no waiting for approval.', tab: 'direct-upload' },
   { name: 'Reports', price: 5, blurb: 'Your orders and bookings, counted and totalled — with dates, filters, print and PDF.', tab: 'reports' },
   { name: 'Remove Branding', price: 5, blurb: 'Take the "Powered by Yently" banners off the top and bottom of your page — your page, nothing about Yently.', tab: 'branding' },
@@ -111,13 +110,7 @@ function SystemRow({ item, first, go }) {
           </p>
         )}
       </div>
-      {/* Extra Students is a real route (/extra-students), not a tab,
-          so its row links straight there instead of calling go(). */}
-      {item.href ? (
-        <a href={item.href} style={{ flexShrink: 0, display: 'inline-block', background: '#2563eb', color: '#fff', padding: '12px 22px', borderRadius: 10, fontWeight: 700, textDecoration: 'none' }}>See it →</a>
-      ) : (
-        <button type="button" onClick={() => go && go(item.tab)} style={{ flexShrink: 0 }}>See it →</button>
-      )}
+      <button type="button" onClick={() => go && go(item.tab)} style={{ flexShrink: 0 }}>See it →</button>
     </div>
   )
 }

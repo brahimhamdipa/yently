@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useBusinessCart, bundleFor, bundleTotalsByTerm, isKidsBundlePlanKey, isKidsExtraPlanKey, KIDS_BASE_PRICE, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS, KIDS_BUNDLE_MONTHLY_PRICE, KIDS_BUNDLE_YEARLY_PRICE, KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE, CAR_ONETIME_PLAN_KEY } from '../lib/BusinessCartContext'
+import { useBusinessCart, bundleFor, bundleTotalsByTerm, isKidsBundlePlanKey, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS, KIDS_BUNDLE_MONTHLY_PRICE, KIDS_BUNDLE_YEARLY_PRICE, KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE, CAR_ONETIME_PLAN_KEY } from '../lib/BusinessCartContext'
 import { placeBusinessOrder } from '../lib/businessData'
 import { storeTrackingCodes } from '../lib/orderTracking'
 import { BusinessTopBar } from './BusinessMenu'
@@ -78,7 +78,6 @@ export default function BusinessCartPage({ go }) {
   const orderBundle = lastOrder ? bundleFor(lastOrder) : null
   const cartSplit = bundleTotalsByTerm(bundle, cart)
   const orderSplit = orderBundle ? bundleTotalsByTerm(orderBundle, lastOrder) : null
-  const hasExtras = cart.some(i => isKidsExtraPlanKey(i.key))
   const hasCleanAddon = cart.some(i => CLEAN_LINK_KEYS.includes(i.key) && i.isAddon === true)
   const hasDirectAddon = cart.some(i => i.key === 'direct:website' && i.isAddon === true)
 
@@ -110,7 +109,7 @@ export default function BusinessCartPage({ go }) {
         // Every line was a 0-place Extra Students line (skipped at
         // checkout, see businessData.js): nothing was placed, so keep
         // the cart and say so instead of showing an empty cart.
-        setStatus('Nothing was placed — your extra-students line has 0 places. Add students above, or remove the line.')
+        setStatus('Nothing was placed — your cart is empty.')
         setSubmitting(false)
         return
       }
@@ -170,9 +169,6 @@ export default function BusinessCartPage({ go }) {
                     )}
                   </>
                 )}
-                {isKidsExtraPlanKey(i.key) && Number(i.extraKids) > 0 && (
-                  <> Includes {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'}{i.schoolSlug ? <> for school “{i.schoolSlug}”</> : null} — free for the rest of this month; your new monthly amount is ${(KIDS_BASE_PRICE + Number(i.extraKids) * KIDS_EXTRA_KID_PRICE).toFixed(2)}/month from the next payment.</>
-                )}
                 {CLEAN_LINK_KEYS.includes(i.key) && i.isAddon && (
                   <> {i.name} add-on for “{i.cleanShopSlug}” — free for the rest of this month; your new monthly amount is ${Number(i.price).toFixed(2)}/month from the next payment. Your link will be {cleanLinkAddress(i.key, i.cleanSlug)}.</>
                 )}
@@ -230,20 +226,6 @@ export default function BusinessCartPage({ go }) {
                         <b>{Number(i.extraKids) || 0}</b>
                         <button type="button" onClick={() => updateExtraKids(i.key, (Number(i.extraKids) || 0) + 1)} aria-label="One more extra student" style={{ minWidth: 32, fontSize: 16, lineHeight: 1, padding: '4px 8px' }}>+</button>
                       </div>
-                    </div>
-                  )}
-                  {isKidsExtraPlanKey(i.key) && (
-                    <div style={{ marginTop: 8 }}>
-                      <div className="hint">Base $0.00/month — this line only adds student places to a school you already have{i.schoolSlug ? <> (“{i.schoolSlug}”)</> : null}. $1.00/month per extra student, free for the rest of this month — your new monthly amount (${(KIDS_BASE_PRICE + Number(i.extraKids) * KIDS_EXTRA_KID_PRICE).toFixed(2)}/month) starts with the next payment.</div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-                        <span style={{ fontSize: 14 }}>Extra students:</span>
-                        <button type="button" onClick={() => updateExtraKids(i.key, (Number(i.extraKids) || 0) - 1)} disabled={(Number(i.extraKids) || 0) <= 0} aria-label="One fewer extra student" style={{ minWidth: 32, fontSize: 16, lineHeight: 1, padding: '4px 8px' }}>−</button>
-                        <b>{Number(i.extraKids) || 0}</b>
-                        <button type="button" onClick={() => updateExtraKids(i.key, (Number(i.extraKids) || 0) + 1)} aria-label="One more extra student" style={{ minWidth: 32, fontSize: 16, lineHeight: 1, padding: '4px 8px' }}>+</button>
-                      </div>
-                      {Number(i.extraKids) === 0 && (
-                        <div className="hint" style={{ marginTop: 6 }}>0 extra students — this line will be skipped at checkout. Add students above, or remove the line.</div>
-                      )}
                     </div>
                   )}
                   {CLEAN_LINK_KEYS.includes(i.key) && i.isAddon && (
@@ -321,9 +303,6 @@ export default function BusinessCartPage({ go }) {
                   <p>You're saving ${bundle.savings.toFixed(2)}/month with the bundle.</p>
                 )}
               </>
-            )}
-            {hasExtras && (
-              <p className="hint">Extra student places are added in full — they don't count toward the bundle discount.</p>
             )}
             {hasCleanAddon && (
               <p className="hint">Clean Link add-ons are added in full — they don't count toward the bundle discount.</p>
