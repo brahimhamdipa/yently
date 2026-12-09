@@ -13,8 +13,12 @@ import { useBusinessCart } from '../lib/BusinessCartContext'
 // it never hides under the chat bubble bottom-right.
 // extraKids (Kids pages only) is the number of students beyond the
 // first 3: it is passed to addPlan and folded into the line price
-// (+$1 each). price must already be the TOTAL monthly price
-// (base + extras) for Kids lines, the plan price otherwise.
+// (+$1 each). price must already be the TOTAL price for the term
+// (base + extras) for Kids Bundle lines, the plan price otherwise.
+// term ('monthly' by default, 'yearly' for the bundle) only changes
+// the pill's $/month vs $/year label — the add itself goes through
+// onAdd when the page passes one (the Kids pages do, carrying the
+// term), or the plain addPlan call otherwise.
 // ready (default true) gates the pill for the add-ons that need to
 // know which system they are for first (Clean Link, Direct Upload,
 // Live Chat): while the system is not picked yet the pill is greyed
@@ -23,7 +27,7 @@ import { useBusinessCart } from '../lib/BusinessCartContext'
 // add-on pages pass one that saves the system meta first, so the
 // order knows which page it is for. System pages pass neither and
 // behave exactly as before.
-export default function FloatingAddToCart({ planKey, name, price, extraKids = 0, go, ready = true, notReadyHint = '', onAdd = null }) {
+export default function FloatingAddToCart({ planKey, name, price, extraKids = 0, go, ready = true, notReadyHint = '', onAdd = null, term = 'monthly' }) {
   const { hasPlan, addPlan } = useBusinessCart()
   const inCart = hasPlan(planKey)
   const disabled = !ready && !inCart
@@ -39,10 +43,10 @@ export default function FloatingAddToCart({ planKey, name, price, extraKids = 0,
           if (onAdd) { onAdd(); return }
           addPlan(planKey, extraKids)
         }}
-        aria-label={inCart ? `${name} — in your cart, go to My Cart` : `Add ${name} to cart — $${price}/month`}
+        aria-label={inCart ? `${name} — in your cart, go to My Cart` : `Add ${name} to cart — $${price}/${term === 'yearly' ? 'year' : 'month'}`}
         style={{ background: disabled ? '#d1d5db' : '#f5a623', color: '#fff', border: 'none', borderRadius: 999, padding: '12px 18px', fontWeight: 700, fontSize: 15, boxShadow: '0 4px 14px rgba(0,0,0,.25)', cursor: disabled ? 'not-allowed' : 'pointer' }}
       >
-        {inCart ? '✓ In your cart' : `🛒 Add to cart — $${price}/month`}
+        {inCart ? '✓ In your cart' : `🛒 Add to cart — $${price}/${term === 'yearly' ? 'year' : 'month'}`}
       </button>
       {disabled && notReadyHint && (
         <span style={{ alignSelf: 'flex-end', maxWidth: 260, textAlign: 'right', fontSize: 11, fontWeight: 600, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '4px 8px' }}>{notReadyHint}</span>

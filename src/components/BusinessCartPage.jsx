@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useBusinessCart, bundleFor, isKidsPlanKey, isKidsExtraPlanKey, KIDS_BASE_PRICE, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS, CAR_ONETIME_PLAN_KEY } from '../lib/BusinessCartContext'
+import { useBusinessCart, bundleFor, bundleTotalsByTerm, isKidsBundlePlanKey, isKidsExtraPlanKey, KIDS_BASE_PRICE, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS, KIDS_BUNDLE_MONTHLY_PRICE, KIDS_BUNDLE_YEARLY_PRICE, KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE, CAR_ONETIME_PLAN_KEY } from '../lib/BusinessCartContext'
 import { placeBusinessOrder } from '../lib/businessData'
 import { storeTrackingCodes } from '../lib/orderTracking'
 import { BusinessTopBar } from './BusinessMenu'
@@ -29,6 +29,7 @@ const PLAN_HINTS = {
   'clean:golden': 'A golden link for your system — your own <name>.yently.com address.',
   'clean:domain': 'Your own domain for your system — your own <name>.com address.',
   'direct:website': 'Your uploads go live straight away — no waiting for approval.',
+  'kids-bundle': 'All 9 Kids subjects — one login for the whole family, first month free.',
 }
 
 // The three Clean Link types, for the cart lines and the order
@@ -43,21 +44,15 @@ function cleanLinkAddress(key, cleanSlug) {
 
 // The Cars one-time listing is a single $5 payment, not a monthly
 // plan — its price never shows "/month" anywhere on this page (cart
-// line, order confirmation, totals). Split a bundle's totals when the
-// cart holds a one-time line: the same bundle rate applies to each
-// part, and the parts sum to the bundle total exactly — the monthly
-// total is derived from the total, so rounding can never drift.
-function splitBundleTotals(bundle, items) {
-  const oneTimeList = (Array.isArray(items) ? items : [])
-    .filter(i => i.key === CAR_ONETIME_PLAN_KEY)
-    .reduce((s, i) => s + (Number(i.price) || 0), 0)
-  const oneTimeTotal = Math.round(oneTimeList * (1 - bundle.rate) * 100) / 100
-  const monthlyTotal = Math.round((bundle.total - oneTimeTotal) * 100) / 100
-  return { hasOneTime: oneTimeList > 0, oneTimeTotal, monthlyTotal }
-}
+// line, order confirmation, totals). A yearly Kids Bundle line is
+// $/year, same idea. Totals are split by period (see
+// bundleTotalsByTerm in BusinessCartContext): the same bundle rate
+// applies to each part, and the parts sum to the bundle total
+// exactly — the monthly part is derived from the total, so rounding
+// can never drift.
 
 export default function BusinessCartPage({ go }) {
-  const { cart, count, removePlan, updateExtraKids, clearCart, lastOrder, setLastOrder } = useBusinessCart()
+  const { cart, count, removePlan, updateExtraKids, updateBundleTerm, clearCart, lastOrder, setLastOrder } = useBusinessCart()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -81,8 +76,8 @@ export default function BusinessCartPage({ go }) {
 
   const bundle = bundleFor(cart)
   const orderBundle = lastOrder ? bundleFor(lastOrder) : null
-  const cartSplit = splitBundleTotals(bundle, cart)
-  const orderSplit = orderBundle ? splitBundleTotals(orderBundle, lastOrder) : null
+  const cartSplit = bundleTotalsByTerm(bundle, cart)
+  const orderSplit = orderBundle ? bundleTotalsByTerm(orderBundle, lastOrder) : null
   const hasExtras = cart.some(i => isKidsExtraPlanKey(i.key))
   const hasCleanAddon = cart.some(i => CLEAN_LINK_KEYS.includes(i.key) && i.isAddon === true)
   const hasDirectAddon = cart.some(i => i.key === 'direct:website' && i.isAddon === true)
@@ -164,12 +159,16 @@ export default function BusinessCartPage({ go }) {
           <h3>✓ Order placed — thank you, {lastOrder[0].customer_name}!</h3>
           {lastOrder.map(i => (
             <div key={i.key}>
-              <p>{i.name} — {i.key === CAR_ONETIME_PLAN_KEY ? `$${Number(i.price).toFixed(2)}, one time.` : `$${Number(i.price).toFixed(2)}/month.`}
-                {isKidsPlanKey(i.key) && Number(i.extraKids) > 0 && (
-                  <> Includes {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'} beyond the first {KIDS_INCLUDED_STUDENTS} (${KIDS_BASE_PRICE.toFixed(2)} base + ${Number(i.extraKids) * KIDS_EXTRA_KID_PRICE}.00).</>
-                )}
-                {isKidsPlanKey(i.key) && !i.extraKids && (
-                  <> First {KIDS_INCLUDED_STUDENTS} students included.</>
+              <p>{i.name} — {i.key === CAR_ONETIME_PLAN_KEY ? `$${Number(i.price).toFixed(2)}, one time.` : i.term === 'yearly' ? `$${Number(i.price).toFixed(2)}/year.` : `$${Number(i.price).toFixed(2)}/month.`}
+                {isKidsBundlePlanKey(i.key) && (
+                  <> All 9 Kids subjects — first month free; {i.term === 'yearly' ? `$${Number(i.price).toFixed(2)}/year starts after the free month.` : `$${Number(i.price).toFixed(2)}/month starts with the next payment.`}
+                    {Number(i.extraKids) > 0 && (
+                      <> Includes {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'} beyond the first {KIDS_INCLUDED_STUDENTS} (${i.term === 'yearly' ? `$${KIDS_BUNDLE_YEARLY_PRICE}.00/year + $${Number(i.extraKids) * KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE}.00/year` : `$${KIDS_BUNDLE_MONTHLY_PRICE}.00/month + $${Number(i.extraKids) * KIDS_EXTRA_KID_PRICE}.00/month`}).</>
+                    )}
+                    {Number(i.extraKids) === 0 && (
+                      <> First {KIDS_INCLUDED_STUDENTS} students included.</>
+                    )}
+                  </>
                 )}
                 {isKidsExtraPlanKey(i.key) && Number(i.extraKids) > 0 && (
                   <> Includes {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'}{i.schoolSlug ? <> for school “{i.schoolSlug}”</> : null} — free for the rest of this month; your new monthly amount is ${(KIDS_BASE_PRICE + Number(i.extraKids) * KIDS_EXTRA_KID_PRICE).toFixed(2)}/month from the next payment.</>
@@ -190,10 +189,11 @@ export default function BusinessCartPage({ go }) {
           ))}
           {orderBundle && orderBundle.rate > 0 && (
             <p>
-              {orderSplit && orderSplit.hasOneTime ? (
+              {orderSplit && (orderSplit.hasYearly || orderSplit.hasOneTime) ? (
                 <>
-                  {orderSplit.monthlyTotal > 0 && (<><b>Monthly total after bundle discount: ${orderSplit.monthlyTotal.toFixed(2)}/month</b> — </>)}
-                  <b>One-time total: ${orderSplit.oneTimeTotal.toFixed(2)}</b> — you're saving ${orderBundle.savings.toFixed(2)} with the bundle.
+                  {orderSplit.hasMonthly && (<><b>Monthly total after bundle discount: ${orderSplit.monthly.total.toFixed(2)}/month</b> (saving ${orderSplit.monthly.savings.toFixed(2)}/month) — </>)}
+                  {orderSplit.hasYearly && (<><b>Yearly total after bundle discount: ${orderSplit.yearly.total.toFixed(2)}/year</b> (saving ${orderSplit.yearly.savings.toFixed(2)}/year) — </>)}
+                  {orderSplit.hasOneTime && (<><b>One-time total: ${orderSplit.oneTime.total.toFixed(2)}</b> (saving ${orderSplit.oneTime.savings.toFixed(2)})</>)}
                 </>
               ) : (
                 <><b>Monthly total after bundle discount: ${orderBundle.total.toFixed(2)}/month</b> — you're saving ${orderBundle.savings.toFixed(2)}/month.</>
@@ -214,10 +214,15 @@ export default function BusinessCartPage({ go }) {
                 <div>
                   <b>{i.name}</b>
                   <div className="hint">{PLAN_HINTS[i.key] || ''}</div>
-                  {isKidsPlanKey(i.key) && (
+                  {isKidsBundlePlanKey(i.key) && (
                     <div style={{ marginTop: 8 }}>
-                      <div className="hint">${KIDS_BASE_PRICE.toFixed(2)}/month for the first {KIDS_INCLUDED_STUDENTS} students
-                        {Number(i.extraKids) > 0 && <> + ${Number(i.extraKids) * KIDS_EXTRA_KID_PRICE}.00/month for {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'}</>}
+                      <div className="hint">All 9 Kids subjects — one login for the whole family. First month free; {i.term === 'yearly' ? `$${KIDS_BUNDLE_YEARLY_PRICE.toFixed(2)}/year` : `$${KIDS_BUNDLE_MONTHLY_PRICE.toFixed(2)}/month`} for the first {KIDS_INCLUDED_STUDENTS} students
+                        {Number(i.extraKids) > 0 && <> + ${Number(i.extraKids) * (i.term === 'yearly' ? KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE : KIDS_EXTRA_KID_PRICE)}.00/{i.term === 'yearly' ? 'year' : 'month'} for {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'}</>}
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                        <span style={{ fontSize: 14 }}>Billing:</span>
+                        <button type="button" onClick={() => updateBundleTerm(i.key, 'monthly')} disabled={i.term !== 'yearly'} style={{ fontWeight: i.term !== 'yearly' ? 700 : 400, opacity: i.term !== 'yearly' ? 1 : 0.7 }}>Monthly — $5/month</button>
+                        <button type="button" onClick={() => updateBundleTerm(i.key, 'yearly')} disabled={i.term === 'yearly'} style={{ fontWeight: i.term === 'yearly' ? 700 : 400, opacity: i.term === 'yearly' ? 1 : 0.7 }}>Yearly — $50/year</button>
                       </div>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
                         <span style={{ fontSize: 14 }}>Extra students:</span>
@@ -253,7 +258,7 @@ export default function BusinessCartPage({ go }) {
                   )}
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <b>{i.key === CAR_ONETIME_PLAN_KEY ? `$${Number(i.price).toFixed(2)}` : `$${Number(i.price).toFixed(2)}/month`}</b>
+                  <b>{i.key === CAR_ONETIME_PLAN_KEY ? `$${Number(i.price).toFixed(2)}` : i.term === 'yearly' ? `$${Number(i.price).toFixed(2)}/year` : `$${Number(i.price).toFixed(2)}/month`}</b>
                   <div><button type="button" className="btn-mini" onClick={() => removePlan(i.key)}>Remove</button></div>
                 </div>
               </div>
@@ -275,12 +280,34 @@ export default function BusinessCartPage({ go }) {
               <textarea placeholder="Your business name, city, anything that helps us set up your pages — or a web address word you would prefer for your page, for example: my-shop" value={note} onChange={e => setNote(e.target.value)} />
               <span className="hint" style={{ fontWeight: 400 }}>If you have a preferred web address word for your page (for example: my-shop), list it here — we will use one if it is available, but we cannot guarantee it.</span>
             </label>
-            {cartSplit.hasOneTime ? (
+            {cartSplit.hasYearly || cartSplit.hasOneTime ? (
               <>
-                {cartSplit.monthlyTotal > 0 && <p><b>Monthly total: ${cartSplit.monthlyTotal.toFixed(2)}/month</b></p>}
-                <p><b>One-time total: ${cartSplit.oneTimeTotal.toFixed(2)}</b></p>
-                {bundle.rate > 0 && (
-                  <p>You're saving ${bundle.savings.toFixed(2)} with the bundle.</p>
+                {cartSplit.hasMonthly && (
+                  <>
+                    <p>Monthly list: ${cartSplit.monthly.list.toFixed(2)}/month</p>
+                    {bundle.rate > 0 && (
+                      <p>Bundle discount ({Math.round(bundle.rate * 100)}% off): −${cartSplit.monthly.savings.toFixed(2)}/month</p>
+                    )}
+                    <p><b>Monthly total: ${cartSplit.monthly.total.toFixed(2)}/month</b></p>
+                  </>
+                )}
+                {cartSplit.hasYearly && (
+                  <>
+                    <p>Yearly list: ${cartSplit.yearly.list.toFixed(2)}/year</p>
+                    {bundle.rate > 0 && (
+                      <p>Bundle discount ({Math.round(bundle.rate * 100)}% off): −${cartSplit.yearly.savings.toFixed(2)}/year</p>
+                    )}
+                    <p><b>Yearly total: ${cartSplit.yearly.total.toFixed(2)}/year</b></p>
+                  </>
+                )}
+                {cartSplit.hasOneTime && (
+                  <>
+                    <p>One-time list: ${cartSplit.oneTime.list.toFixed(2)}</p>
+                    {bundle.rate > 0 && (
+                      <p>Bundle discount ({Math.round(bundle.rate * 100)}% off): −${cartSplit.oneTime.savings.toFixed(2)}</p>
+                    )}
+                    <p><b>One-time total: ${cartSplit.oneTime.total.toFixed(2)}</b></p>
+                  </>
                 )}
               </>
             ) : (

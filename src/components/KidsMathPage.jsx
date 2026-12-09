@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { submitAndNotify } from '../lib/notify'
-import { useBusinessCart, KIDS_MATH_PLAN_KEY, kidsLinePrice } from '../lib/BusinessCartContext'
+import { useBusinessCart, KIDS_BUNDLE_PLAN_KEY, kidsBundleLinePrice } from '../lib/BusinessCartContext'
 import KidsExtraStudents from './KidsExtraStudents'
 import { KidsTopBar } from './KidsMenu'
 import FloatingAddToCart from './FloatingAddToCart'
@@ -10,22 +10,28 @@ import DemoInterestPopup from './DemoInterestPopup'
 // Kids → Math). One product only: a learning page for children, with
 // a Play area for the kids, a Teacher area with every score, and a Setup
 // the owner edits (draft → approval, like the other folder systems).
-// $5/month for the first 3 students, +$1/month for each extra student. No free month. No card payment is taken here — the
+// $5/month or $50/year for all 9 subjects — first 3 students included, +$1/month or +$10/year for each extra student. First month free. No card payment is taken here — the
 // request form emails the owner, who then creates the school page and
-// its link by hand, and the Add to cart card puts a kids_math_order row
+// its link by hand, and the Add to cart card puts a kids_bundle_order row
 // in front of the owner the same way (shared Business cart,
-// BusinessCartContext + kids_math_order table, same pattern as the
+// BusinessCartContext + kids_bundle_order table, same pattern as the
 // other Business Systems pages). Nothing on this page promises instant
 // signup. Connecting carts to the bank comes later.
 export default function KidsMathPage({ go }) {
-  const { hasPlan, addPlan, updateExtraKids } = useBusinessCart()
-  const inCart = hasPlan(KIDS_MATH_PLAN_KEY)
+  const { cart, hasPlan, addPlan, updateExtraKids, updateBundleTerm } = useBusinessCart()
+  const inCart = hasPlan(KIDS_BUNDLE_PLAN_KEY)
+  const cartLine = cart.find(i => i.key === KIDS_BUNDLE_PLAN_KEY)
   const [extraKids, setExtraKids] = useState(0)
-  const totalPrice = kidsLinePrice(extraKids)
+  const [term, setTerm] = useState(cartLine && cartLine.term === 'yearly' ? 'yearly' : 'monthly')
+  const totalPrice = kidsBundleLinePrice(extraKids, term)
   const changeExtraKids = (n) => {
     const next = Math.max(0, Number(n) || 0)
     setExtraKids(next)
-    if (inCart) updateExtraKids(KIDS_MATH_PLAN_KEY, next)
+    if (inCart) updateExtraKids(KIDS_BUNDLE_PLAN_KEY, next)
+  }
+  const changeTerm = (next) => {
+    setTerm(next)
+    if (inCart) updateBundleTerm(KIDS_BUNDLE_PLAN_KEY, next)
   }
   const [form, setForm] = useState({ name: '', school: '', email: '', phone: '', message: '' })
   const [status, setStatus] = useState('')
@@ -57,7 +63,7 @@ export default function KidsMathPage({ go }) {
       <KidsTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🔢 Math that feels like a game</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own Kids Math page for $5/month (first 3 kids) + $1/extra kid — four games, three levels, and every score in one place.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>All 9 Kids subjects — $5/month or $50/year, first month free — four games, three levels, and every score in one place.</p>
         <p>Learning that feels like play — your children learn, you see every score.</p>
       </div>
 
@@ -90,20 +96,24 @@ export default function KidsMathPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$5/month for your first 3 students, +$1/month for each extra student.</b> No free month. Cancel free, any time.</p>
-        <p className="hint">Send your request below and Yently will be in touch to set up your Kids Math page.</p>
+        <p><b>$5/month or $50/year for all 9 subjects — first 3 students included, +$1/month or +$10/year for each extra student. First month free.</b> Cancel free, any time.</p>
+        <p className="hint">Send your request below and Yently will be in touch to set up your Yently Kids Bundle.</p>
       </div>
 
       <div className="hero-card" style={{ textAlign: 'center' }}>
-        <h3>Kids Math page — $5/month (first 3 kids) + $1/extra kid</h3>
-        <KidsExtraStudents extraKids={extraKids} onChange={changeExtraKids} />
+        <h3>Yently Kids Bundle — all 9 subjects</h3>
+        <div style={{ display: 'inline-flex', gap: 8, margin: '10px 0' }}>
+          <button type="button" onClick={() => changeTerm('monthly')} disabled={term === 'monthly'} style={{ fontWeight: term === 'monthly' ? 700 : 400, opacity: term === 'monthly' ? 1 : 0.7 }}>Monthly — $5/month</button>
+          <button type="button" onClick={() => changeTerm('yearly')} disabled={term === 'yearly'} style={{ fontWeight: term === 'yearly' ? 700 : 400, opacity: term === 'yearly' ? 1 : 0.7 }}>Yearly — $50/year</button>
+        </div>
+        <KidsExtraStudents extraKids={extraKids} onChange={changeExtraKids} term={term} />
         {inCart ? (
           <div>
-            <p>✓ In your cart — ${totalPrice}/month.</p>
+            <p>✓ In your cart — ${totalPrice}/{term === 'yearly' ? 'year' : 'month'}.</p>
             <button onClick={() => go && go('business-cart')}>Go to My Cart</button>
           </div>
         ) : (
-          <button onClick={() => addPlan(KIDS_MATH_PLAN_KEY, extraKids)}>Add to cart — ${totalPrice}/month</button>
+          <button onClick={() => addPlan(KIDS_BUNDLE_PLAN_KEY, extraKids, '', { term })}>Add to cart — ${totalPrice}/{term === 'yearly' ? 'year' : 'month'}</button>
         )}
       </div>
 
@@ -130,7 +140,7 @@ export default function KidsMathPage({ go }) {
         {status && <p className="status">{status}</p>}
       </form>
 
-      <FloatingAddToCart planKey={KIDS_MATH_PLAN_KEY} name="Kids Math page" price={totalPrice} extraKids={extraKids} go={go} />
+      <FloatingAddToCart planKey={KIDS_BUNDLE_PLAN_KEY} name="Yently Kids Bundle" price={totalPrice} extraKids={extraKids} go={go} term={term} onAdd={() => addPlan(KIDS_BUNDLE_PLAN_KEY, extraKids, '', { term })} />
     </div>
   )
 }

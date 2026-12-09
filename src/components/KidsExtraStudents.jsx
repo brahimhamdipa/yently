@@ -1,11 +1,14 @@
-import { KIDS_BASE_PRICE, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS } from '../lib/BusinessCartContext'
+import { KIDS_BASE_PRICE, KIDS_EXTRA_KID_PRICE, KIDS_INCLUDED_STUDENTS, KIDS_BUNDLE_YEARLY_PRICE, KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE } from '../lib/BusinessCartContext'
 
-// "Extra students" stepper, shared by all 9 Kids ad pages. The first
-// 3 students are included in the $5/month base price; each extra
-// student is +$1/month. The stepper only picks the count — the ad
-// page owns the state and pushes the count into the cart (addPlan /
-// updateExtraKids), so a plan already in the cart updates live.
-export default function KidsExtraStudents({ extraKids, onChange }) {
+// "Extra students" stepper, shared by the Kids Bundle ad pages and
+// hub. The first 3 students are included in the base price; each
+// extra student is +$1/month or +$10/year, depending on the term
+// the ad page passes (term = 'monthly' by default). The stepper only
+// picks the count — the ad page owns the state and pushes the count
+// into the cart (addPlan / updateExtraKids), so a plan already in
+// the cart updates live.
+export default function KidsExtraStudents({ extraKids, onChange, term = 'monthly' }) {
+  const yearly = term === 'yearly'
   const n = Math.max(0, Number(extraKids) || 0)
   const set = (next) => onChange(Math.max(0, next))
   return (
@@ -18,8 +21,12 @@ export default function KidsExtraStudents({ extraKids, onChange }) {
       </div>
       <p className="hint" style={{ margin: '6px 0 0' }}>
         {n === 0
-          ? `First ${KIDS_INCLUDED_STUDENTS} students included — $${KIDS_BASE_PRICE}/month.`
-          : `+$${n * KIDS_EXTRA_KID_PRICE}/month for ${n} extra student${n === 1 ? '' : 's'} — $${KIDS_BASE_PRICE + n * KIDS_EXTRA_KID_PRICE}/month in total.`}
+          ? (yearly
+            ? `First ${KIDS_INCLUDED_STUDENTS} students included — $${KIDS_BUNDLE_YEARLY_PRICE}/year.`
+            : `First ${KIDS_INCLUDED_STUDENTS} students included — $${KIDS_BASE_PRICE}/month.`)
+          : (yearly
+            ? `+$${n * KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE}/year for ${n} extra student${n === 1 ? '' : 's'} — $${KIDS_BUNDLE_YEARLY_PRICE + n * KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE}/year in total.`
+            : `+$${n * KIDS_EXTRA_KID_PRICE}/month for ${n} extra student${n === 1 ? '' : 's'} — $${KIDS_BASE_PRICE + n * KIDS_EXTRA_KID_PRICE}/month in total.`)}
       </p>
     </div>
   )
