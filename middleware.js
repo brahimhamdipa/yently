@@ -247,20 +247,37 @@ export default async function middleware(request) {
     // name, so they must not be skipped here.
     if (parts.length === 1 && parts[0].includes('.')) return next()
     const first = parts[0].toLowerCase()
-    // Cancelled-service gate for known-system paths (Phase 2): a
-    // single-segment system page carrying its slug query param
-    // (e.g. /diner?r=<slug>) goes offline when that service is
+    // Cancelled-service gate for known-system paths (Phase 2,
+    // extended Phase 8 for the Kids Bundle): a single-segment
+    // system page carrying its slug query param (e.g.
+    // /diner?r=<slug>) goes offline when that service is
     // cancelled. Runs BEFORE the KNOWN early-return below, but ONLY
     // when the slug param is present and non-empty — with no slug
     // param, behaviour is exactly as before. Multi-segment paths
     // (system files) and non-system KNOWN entries ('track', 'admin',
     // …) are never checked: isKnownSystem is false for those, and
     // paramFor('live-chat') is null.
-    if (parts.length === 1 && isKnownSystem(first)) {
-      const param = paramFor(first)
+    // The Kids home page (/kids?s=<slug>) has no system of its own
+    // in cancelled_services: a bundle cancellation is stored under
+    // system 'kids-bundle' (see gate_cancel), so the home page
+    // checks that system, not 'kids' — and 'kids' is NOT in
+    // PARAM_BY_SYSTEM, so it is named here explicitly. A Kids
+    // subject page (/kids-<subject>?s=<slug>) checks its own system
+    // AND 'kids-bundle', so a cancelled bundle family goes offline
+    // in every subject too — a bundle slug can never be a
+    // per-subject shop slug (create_kids_bundle_account refuses a
+    // slug taken in any of the 9 subject tables), so the second
+    // check can never take a per-subject school down. Both checks
+    // fail open inside isCancelledService, like the rest.
+    if (parts.length === 1 && (isKnownSystem(first) || first === 'kids')) {
+      const param = first === 'kids' ? 's' : paramFor(first)
       const slugParam = param ? url.searchParams.get(param) : null
-      if (slugParam && (await isCancelledService(first, slugParam))) {
-        return offlineResponse()
+      if (slugParam) {
+        const systems = first === 'kids' ? ['kids-bundle'] : first.startsWith('kids-') ? [first, 'kids-bundle'] : [first]
+        const checks = await Promise.all(systems.map((s) => isCancelledService(s, slugParam)))
+        if (checks.some(Boolean)) {
+          return offlineResponse()
+        }
       }
     }
     if (KNOWN.has(first)) return next()
