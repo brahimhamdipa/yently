@@ -23,19 +23,21 @@ import { ADDON_SYSTEM_OPTIONS, ADDON_SYSTEM_KEYS, REPORTS_SYSTEM_KEYS, BRANDING_
 // inserts the order rows and emails the owner, who then sets each
 // page up. Connecting carts to the bank comes later.
 //
-// The cart is an array of {key, name, price, extraKids, schoolSlug,
-// isAddon, cleanSystem, cleanShopSlug, cleanSlug,
+// The cart is an array of {key, name, price, extraKids, term,
+// schoolSlug, isAddon, cleanSystem, cleanShopSlug, cleanSlug,
 // directSystem, directShopSlug, reportsSystem, reportsShopSlug,
 // tvSystem, tvShopSlug, chatSystem, chatShopSlug,
 // brandingSystem, brandingShopSlug} —
 // one of each plan max. A website plan is one line, quantity 1:
 // buying it twice is two separate orders, not quantity 2 of one site.
-// extraKids is only ever non-zero on Kids lines (students beyond the
-// first 3, at +$1/month each, folded into that line's price — see
-// kidsLinePrice) and on Extra Students lines (the number of extra
-// places themselves, at $1 each — see kidsExtraLinePrice). Extra
-// kids are part of the plan's price, never separate plans, so they
-// never change how many plans the bundle tiers count. schoolSlug is
+// extraKids is only ever non-zero on the Kids Bundle line (students
+// beyond the first 3, at +$1/month or +$10/year each, folded into
+// that line's price — see kidsBundleLinePrice) and on Extra Students
+// lines (the number of extra places themselves, at $1 each — see
+// kidsExtraLinePrice). Extra kids are part of the plan's price,
+// never separate plans, so they never change how many plans the
+// bundle tiers count. term is only ever set on the Kids Bundle line:
+// 'monthly' or 'yearly'. schoolSlug is
 // only ever set on Extra Students lines: the school the places are
 // for (from the ?slug= deep link or the /extra-students page).
 // isAddon is only ever true on a Clean Link, Golden Link, Your Own
@@ -217,6 +219,30 @@ export const KIDS_BASE_PRICE = 5
 export const KIDS_INCLUDED_STUDENTS = 3
 export const KIDS_EXTRA_KID_PRICE = 1
 
+// Yently Kids Bundle — one plan for all 9 subjects. It REPLACES the
+// 9 per-subject Kids plans, which left sale with the bundle (their
+// keys are no longer in BUSINESS_PLANS, INSERT_BY_KEY or
+// TABLE_BY_KEY). $5/month or $50/year for the first 3 students;
+// each extra student is +$1/month or +$10/year. First month free,
+// then the chosen term starts. One family login opens all 9
+// subjects. The bundle line counts as ONE billable plan toward the
+// bundle tiers (like one per-subject plan did before it).
+export const KIDS_BUNDLE_PLAN_KEY = 'kids-bundle'
+export const KIDS_BUNDLE_PLAN_NAME = 'Yently Kids Bundle'
+export const KIDS_BUNDLE_MONTHLY_PRICE = 5
+export const KIDS_BUNDLE_YEARLY_PRICE = 50
+export const KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE = 10
+
+export function isKidsBundlePlanKey(key) {
+  return key === KIDS_BUNDLE_PLAN_KEY
+}
+
+// Normalise a stored or passed term: only 'yearly' survives,
+// anything else is monthly.
+export function normaliseBundleTerm(term) {
+  return term === 'yearly' ? 'yearly' : 'monthly'
+}
+
 export const KIDS_MATH_PLAN_KEY = 'kids-math'
 export const KIDS_MATH_PLAN_NAME = 'Kids Math page'
 export const KIDS_MATH_PLAN_PRICE = KIDS_BASE_PRICE
@@ -259,11 +285,12 @@ export const KIDS_READING_PLAN_PRICE = KIDS_BASE_PRICE
 // $1 x the number of places (see kidsExtraLinePrice). It is a
 // separate plan from the Kids page itself: the school's $5/month
 // (first 3 students) is a different line, already in the cart or
-// already paid for. No first month free on Kids. The places are
-// free for the rest of this month — the new monthly amount
-// ($5 + $1 x places) starts with the NEXT payment (see
+// already paid for. No first month free on Extra Students lines.
+// The places are free for the rest of this month — the new monthly
+// amount ($5 + $1 x places) starts with the NEXT payment (see
 // businessData.js); nothing is charged here, carts record orders +
-// email only.
+// email only. (The Kids Bundle itself DOES have a first month free
+// — that is the bundle line, not an Extra Students line.)
 export const KIDS_EXTRA_MATH_PLAN_KEY = 'kids-extra-math'
 export const KIDS_EXTRA_MATH_PLAN_NAME = 'Extra students — Kids Math page'
 export const KIDS_EXTRA_MATH_PLAN_PRICE = 0
@@ -300,9 +327,13 @@ export const KIDS_EXTRA_READING_PLAN_KEY = 'kids-extra-reading'
 export const KIDS_EXTRA_READING_PLAN_NAME = 'Extra students — Kids Reading page'
 export const KIDS_EXTRA_READING_PLAN_PRICE = 0
 
-// Kids pricing: $5/month covers the first 3 students; each extra
-// student is +$1/month. No free month on Kids — the other systems
-// keep theirs.
+// Per-subject Kids plans ($5/month each, first 3 students,
+// +$1/month per extra student, no free month) — RETIRED from sale
+// with the Yently Kids Bundle (see KIDS_BUNDLE_PLAN_KEY above).
+// The constants, this set and isKidsPlanKey stay exported so older
+// references keep compiling; the keys are no longer in
+// BUSINESS_PLANS, so they can no longer be added to the cart and a
+// stored line naming one is dropped on load.
 export const KIDS_PLAN_KEYS = new Set([
   KIDS_MATH_PLAN_KEY,
   KIDS_ENGLISH_PLAN_KEY,
@@ -367,13 +398,24 @@ export function kidsExtraLinePrice(extraKids) {
 }
 
 // Monthly price of one Kids line: base $5 + $1 per extra student
-// beyond the first 3. Non-Kids plans never carry extras.
+// beyond the first 3. Non-Kids plans never carry extras. (Only
+// stored Extra Students lines still use this path for the base
+// plans; the bundle has its own price fn below.)
 export function kidsLinePrice(extraKids) {
   const n = Math.max(0, Number(extraKids) || 0)
   return KIDS_BASE_PRICE + n * KIDS_EXTRA_KID_PRICE
 }
 
-// Single source of truth for the thirty-nine plans, keyed by plan key.
+// Price of the Kids Bundle line: $5/month or $50/year for the first
+// 3 students, +$1/month or +$10/year per extra student beyond them.
+export function kidsBundleLinePrice(extraKids, term) {
+  const n = Math.max(0, Number(extraKids) || 0)
+  if (term === 'yearly') return KIDS_BUNDLE_YEARLY_PRICE + n * KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE
+  return KIDS_BUNDLE_MONTHLY_PRICE + n * KIDS_EXTRA_KID_PRICE
+}
+
+// Single source of truth for the thirty-three plans, keyed by plan key
+// (24 billable + 9 Extra Students).
 export const BUSINESS_PLANS = {
   [RESTAURANT_PLAN_KEY]: { key: RESTAURANT_PLAN_KEY, name: RESTAURANT_PLAN_NAME, price: RESTAURANT_PLAN_PRICE },
   [POS_PLAN_KEY]: { key: POS_PLAN_KEY, name: POS_PLAN_NAME, price: POS_PLAN_PRICE },
@@ -398,15 +440,12 @@ export const BUSINESS_PLANS = {
   [BRANDING_PLAN_KEY]: { key: BRANDING_PLAN_KEY, name: BRANDING_PLAN_NAME, price: BRANDING_PLAN_PRICE },
   [CAR_ONETIME_PLAN_KEY]: { key: CAR_ONETIME_PLAN_KEY, name: CAR_ONETIME_PLAN_NAME, price: CAR_ONETIME_PLAN_PRICE },
   [CAR_MONTHLY_PLAN_KEY]: { key: CAR_MONTHLY_PLAN_KEY, name: CAR_MONTHLY_PLAN_NAME, price: CAR_MONTHLY_PLAN_PRICE },
-  [KIDS_MATH_PLAN_KEY]: { key: KIDS_MATH_PLAN_KEY, name: KIDS_MATH_PLAN_NAME, price: KIDS_MATH_PLAN_PRICE },
-  [KIDS_ENGLISH_PLAN_KEY]: { key: KIDS_ENGLISH_PLAN_KEY, name: KIDS_ENGLISH_PLAN_NAME, price: KIDS_ENGLISH_PLAN_PRICE },
-  [KIDS_ARABIC_PLAN_KEY]: { key: KIDS_ARABIC_PLAN_KEY, name: KIDS_ARABIC_PLAN_NAME, price: KIDS_ARABIC_PLAN_PRICE },
-  [KIDS_FRENCH_PLAN_KEY]: { key: KIDS_FRENCH_PLAN_KEY, name: KIDS_FRENCH_PLAN_NAME, price: KIDS_FRENCH_PLAN_PRICE },
-  [KIDS_SPANISH_PLAN_KEY]: { key: KIDS_SPANISH_PLAN_KEY, name: KIDS_SPANISH_PLAN_NAME, price: KIDS_SPANISH_PLAN_PRICE },
-  [KIDS_SCIENCE_PLAN_KEY]: { key: KIDS_SCIENCE_PLAN_KEY, name: KIDS_SCIENCE_PLAN_NAME, price: KIDS_SCIENCE_PLAN_PRICE },
-  [KIDS_GEOGRAPHY_PLAN_KEY]: { key: KIDS_GEOGRAPHY_PLAN_KEY, name: KIDS_GEOGRAPHY_PLAN_NAME, price: KIDS_GEOGRAPHY_PLAN_PRICE },
-  [KIDS_CODING_PLAN_KEY]: { key: KIDS_CODING_PLAN_KEY, name: KIDS_CODING_PLAN_NAME, price: KIDS_CODING_PLAN_PRICE },
-  [KIDS_READING_PLAN_KEY]: { key: KIDS_READING_PLAN_KEY, name: KIDS_READING_PLAN_NAME, price: KIDS_READING_PLAN_PRICE },
+  // The 9 per-subject Kids plans left sale with the bundle — their
+  // keys are deliberately NOT here (see the retired comment above
+  // KIDS_PLAN_KEYS). The 9 Extra Students keys below stay until
+  // Phase 8 retires /extra-students: that page and the Setup deep
+  // links still add them.
+  [KIDS_BUNDLE_PLAN_KEY]: { key: KIDS_BUNDLE_PLAN_KEY, name: KIDS_BUNDLE_PLAN_NAME, price: KIDS_BUNDLE_MONTHLY_PRICE },
   [KIDS_EXTRA_MATH_PLAN_KEY]: { key: KIDS_EXTRA_MATH_PLAN_KEY, name: KIDS_EXTRA_MATH_PLAN_NAME, price: KIDS_EXTRA_MATH_PLAN_PRICE },
   [KIDS_EXTRA_ENGLISH_PLAN_KEY]: { key: KIDS_EXTRA_ENGLISH_PLAN_KEY, name: KIDS_EXTRA_ENGLISH_PLAN_NAME, price: KIDS_EXTRA_ENGLISH_PLAN_PRICE },
   [KIDS_EXTRA_ARABIC_PLAN_KEY]: { key: KIDS_EXTRA_ARABIC_PLAN_KEY, name: KIDS_EXTRA_ARABIC_PLAN_NAME, price: KIDS_EXTRA_ARABIC_PLAN_PRICE },
@@ -418,8 +457,8 @@ export const BUSINESS_PLANS = {
   [KIDS_EXTRA_READING_PLAN_KEY]: { key: KIDS_EXTRA_READING_PLAN_KEY, name: KIDS_EXTRA_READING_PLAN_NAME, price: KIDS_EXTRA_READING_PLAN_PRICE },
 }
 
-// Bundle discount — pure math, no new state. The thirty
-// billable plans count: 2 plans in the cart = 10% off the monthly
+// Bundle discount — pure math, no new state. The twenty-four
+// billable plans count: 2 plans in the cart = 10% off the
 // total, 3 plans = 15%, 4 or more = 20%. Extra Students lines do
 // NOT count toward the tiers and are NOT discounted — they only add
 // places to a school that already pays its $5/month, so discounting
@@ -457,6 +496,38 @@ export function bundleFor(cart) {
   return { count, rate, listTotal, savings, total }
 }
 
+// Split a bundle's totals by billing period, for the cart page and
+// the owner-email bundle note. A yearly Kids Bundle line is $/year,
+// a one-time car line is one-time, everything else is $/month —
+// mixing them into one "Total: $X/month" would be wrong. The same
+// bundle rate applies to each part, and the monthly part is derived
+// from the bundle total so rounding can never drift (the same trick
+// the old one-time split used). Each part carries its own list,
+// total and savings in its own period.
+export function bundleTotalsByTerm(bundle, items) {
+  const list = Array.isArray(items) ? items : []
+  const rate = bundle && typeof bundle.rate === 'number' ? bundle.rate : 0
+  const sum = (arr) => Math.round(arr.reduce((s, i) => s + (Number(i.price) || 0), 0) * 100) / 100
+  const part = (arr) => {
+    const l = sum(arr)
+    return { list: l, total: Math.round(l * (1 - rate) * 100) / 100, savings: Math.round(l * rate * 100) / 100 }
+  }
+  const monthlyArr = list.filter(i => i.key !== CAR_ONETIME_PLAN_KEY && i.term !== 'yearly')
+  const yearlyArr = list.filter(i => i.term === 'yearly')
+  const oneTimeArr = list.filter(i => i.key === CAR_ONETIME_PLAN_KEY)
+  const yearly = part(yearlyArr)
+  const oneTime = part(oneTimeArr)
+  const total = bundle && typeof bundle.total === 'number' ? bundle.total : 0
+  const monthly = { ...part(monthlyArr), total: Math.round((total - yearly.total - oneTime.total) * 100) / 100 }
+  return {
+    rate,
+    monthly, yearly, oneTime,
+    hasMonthly: monthlyArr.length > 0,
+    hasYearly: yearlyArr.length > 0,
+    hasOneTime: oneTimeArr.length > 0,
+  }
+}
+
 export function BusinessCartProvider({ children }) {
   // lastOrder survives the cart being cleared, so the order
   // confirmation stays on screen after checkout (same pattern as the
@@ -468,10 +539,14 @@ export function BusinessCartProvider({ children }) {
       if (!Array.isArray(raw)) return []
       // Keep only known plans, one of each max; rebuild each line from
       // BUSINESS_PLANS so a stale stored name or price never survives.
-      // A stored extraKids survives only on Kids lines and Extra
-      // Students lines, and the line price is recomputed from it
-      // (Kids: base + $1 per extra kid; Extra Students: $1 per place).
-      // A stored schoolSlug survives only on Extra Students lines.
+      // A stored extraKids survives only on the Kids Bundle line and
+      // Extra Students lines, and the line price is recomputed from it
+      // (Bundle: $5/month or $50/year + $1/month or $10/year per extra
+      // kid; Extra Students: $1 per place). A stored term survives
+      // only on the Bundle line ('yearly' or 'monthly'). A stored
+      // schoolSlug survives only on Extra Students lines. A stored
+      // per-subject Kids line (kids-math, …) is dropped here — those
+      // plans left sale with the bundle.
       // A stored Clean Link add-on (isAddon + cleanSystem +
       // cleanShopSlug + cleanSlug) survives only on a Clean Link,
       // Golden Link or Your Own Domain line whose system is in the
@@ -502,7 +577,9 @@ export function BusinessCartProvider({ children }) {
         seen.add(i.key)
         const plan = BUSINESS_PLANS[i.key]
         const isExtra = isKidsExtraPlanKey(plan.key)
-        const extraKids = (isKidsPlanKey(plan.key) || isExtra) ? Math.max(0, Number(i.extraKids) || 0) : 0
+        const isBundle = isKidsBundlePlanKey(plan.key)
+        const extraKids = (isBundle || isExtra) ? Math.max(0, Number(i.extraKids) || 0) : 0
+        const term = isBundle ? normaliseBundleTerm(i.term) : undefined
         const isCleanAddon = CLEAN_PLAN_KEYS.has(plan.key) && i.isAddon === true && typeof i.cleanSystem === 'string' && ADDON_SYSTEMS.has(i.cleanSystem)
         const isDirectAddon = plan.key === DIRECT_PLAN_KEY && i.isAddon === true && typeof i.directSystem === 'string' && ADDON_SYSTEMS.has(i.directSystem)
         const isReportsAddon = plan.key === REPORTS_PLAN_KEY && i.isAddon === true && typeof i.reportsSystem === 'string' && REPORTS_SYSTEMS.has(i.reportsSystem)
@@ -512,8 +589,9 @@ export function BusinessCartProvider({ children }) {
         items.push({
           key: plan.key,
           name: plan.name,
-          price: isExtra ? kidsExtraLinePrice(extraKids) : extraKids > 0 ? kidsLinePrice(extraKids) : plan.price,
+          price: isExtra ? kidsExtraLinePrice(extraKids) : isBundle ? kidsBundleLinePrice(extraKids, term) : extraKids > 0 ? kidsLinePrice(extraKids) : plan.price,
           extraKids,
+          ...(isBundle ? { term } : {}),
           ...(isExtra ? { schoolSlug: String(i.schoolSlug || '') } : {}),
           ...(isCleanAddon ? { isAddon: true, cleanSystem: i.cleanSystem, cleanShopSlug: String(i.cleanShopSlug || ''), cleanSlug: String(i.cleanSlug || i.cleanShopSlug || '') } : {}),
           ...(isDirectAddon ? { isAddon: true, directSystem: i.directSystem, directShopSlug: String(i.directShopSlug || '') } : {}),
@@ -540,8 +618,10 @@ export function BusinessCartProvider({ children }) {
   // Golden Link / Your Own Domain / Direct Upload / Reports / TV
   // Gallery / Live Chat / Remove Branding add-on lines (also
   // below). extraKids only applies
-  // to Kids plans: the number of students beyond the first 3, folded
-  // into the line price (+$1 each). schoolSlug only applies to Extra
+  // to the Kids Bundle line: the number of students beyond the first
+  // 3, folded into the line price (+$1/month or +$10/year each).
+  // opts.term only applies to the Bundle line: 'monthly' or 'yearly'
+  // (default monthly). schoolSlug only applies to Extra
   // Students lines: the school the places are for. opts only applies
   // to add-on lines: { isAddon, cleanSystem, cleanShopSlug,
   // cleanSlug } for a Clean Link, Golden Link or Your Own Domain
@@ -718,19 +798,22 @@ export function BusinessCartProvider({ children }) {
       })
       return
     }
-    const kids = isKidsPlanKey(key) ? Math.max(0, Number(extraKids) || 0) : 0
+    const isBundle = isKidsBundlePlanKey(key)
+    const kids = (isKidsPlanKey(key) || isBundle) ? Math.max(0, Number(extraKids) || 0) : 0
+    const term = isBundle ? normaliseBundleTerm(opts.term) : undefined
     setLastOrder(null)
-    setCartState(c => (c.some(i => i.key === key) ? c : [...c, { key: plan.key, name: plan.name, price: kids > 0 ? kidsLinePrice(kids) : plan.price, extraKids: kids }]))
+    setCartState(c => (c.some(i => i.key === key) ? c : [...c, { key: plan.key, name: plan.name, price: isBundle ? kidsBundleLinePrice(kids, term) : kids > 0 ? kidsLinePrice(kids) : plan.price, extraKids: kids, ...(isBundle ? { term } : {}) }]))
   }
 
-  // Change the extra-student count on a Kids line already in the
-  // cart (from the ad-page stepper or the cart line itself), or the
-  // number of places on an Extra Students line (from the cart line
-  // itself). The line price is recomputed; the plan still counts
-  // once for the bundle tiers — and an Extra Students line never
-  // counts toward them at all. A Clean Link, Golden Link, Your Own
-  // Domain, Direct Upload, Reports, TV Gallery, Live Chat or Remove
-  // Branding add-on
+  // Change the extra-student count on the Kids Bundle line already
+  // in the cart (from the ad-page stepper or the cart line itself),
+  // or the number of places on an Extra Students line (from the cart
+  // line itself). The line price is recomputed — for the Bundle line
+  // with the line's own term, so a yearly line stays yearly; the
+  // plan still counts once for the bundle tiers — and an Extra
+  // Students line never counts toward them at all. A Clean Link,
+  // Golden Link, Your Own Domain, Direct Upload, Reports, TV
+  // Gallery, Live Chat or Remove Branding add-on
   // line (isAddon, from a shop's
   // Setup page) behaves the same way: it never counts toward the
   // tiers and is never discounted — it only adds to a payment the
@@ -739,13 +822,27 @@ export function BusinessCartProvider({ children }) {
   // businessData.js). A no-op for other plans and unknown keys.
   const updateExtraKids = (key, extraKids) => {
     const plan = BUSINESS_PLANS[key]
-    if (!plan || (!isKidsPlanKey(key) && !isKidsExtraPlanKey(key))) return
+    if (!plan || (!isKidsPlanKey(key) && !isKidsBundlePlanKey(key) && !isKidsExtraPlanKey(key))) return
     const n = Math.max(0, Number(extraKids) || 0)
     if (isKidsExtraPlanKey(key)) {
       setCartState(c => c.map(i => (i.key === key ? { ...i, extraKids: n, price: kidsExtraLinePrice(n) } : i)))
       return
     }
+    if (isKidsBundlePlanKey(key)) {
+      setCartState(c => c.map(i => (i.key === key ? { ...i, extraKids: n, price: kidsBundleLinePrice(n, normaliseBundleTerm(i.term)) } : i)))
+      return
+    }
     setCartState(c => c.map(i => (i.key === key ? { ...i, extraKids: n, price: kidsLinePrice(n) } : i)))
+  }
+
+  // Change the billing term on the Kids Bundle line already in the
+  // cart (from the ad-page toggle or the cart line itself). The line
+  // price is recomputed for the new term; the extra-kid count stays.
+  // A no-op for other plans and unknown keys.
+  const updateBundleTerm = (key, term) => {
+    if (key !== KIDS_BUNDLE_PLAN_KEY) return
+    const next = normaliseBundleTerm(term)
+    setCartState(c => c.map(i => (i.key === key ? { ...i, term: next, price: kidsBundleLinePrice(Number(i.extraKids) || 0, next) } : i)))
   }
 
   const removePlan = (key) => setCartState(c => c.filter(i => i.key !== key))
@@ -755,7 +852,7 @@ export function BusinessCartProvider({ children }) {
   const clearCart = () => setCartState([])
 
   return (
-    <BusinessCartCtx.Provider value={{ cart, count, addPlan, updateExtraKids, removePlan, hasPlan, clearCart, lastOrder, setLastOrder }}>
+    <BusinessCartCtx.Provider value={{ cart, count, addPlan, updateExtraKids, updateBundleTerm, removePlan, hasPlan, clearCart, lastOrder, setLastOrder }}>
       {children}
     </BusinessCartCtx.Provider>
   )

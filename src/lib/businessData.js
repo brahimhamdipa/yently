@@ -27,10 +27,12 @@ import { insertKidsScienceOrder } from './kidsScienceData'
 import { insertKidsGeographyOrder } from './kidsGeographyData'
 import { insertKidsCodingOrder } from './kidsCodingData'
 import { insertKidsReadingOrder } from './kidsReadingData'
+import { insertKidsBundleOrder } from './kidsBundleData'
 import { createOrderTracking, TABLE_BY_KEY } from './orderTracking'
 import { ADDON_SYSTEM_LABELS } from './addonSystems'
 import {
   bundleFor,
+  bundleTotalsByTerm,
   RESTAURANT_PLAN_KEY,
   POS_PLAN_KEY,
   BARBERSHOP_PLAN_KEY,
@@ -54,19 +56,13 @@ import {
   BRANDING_PLAN_KEY,
   CAR_ONETIME_PLAN_KEY,
   CAR_MONTHLY_PLAN_KEY,
-  isKidsPlanKey,
+  isKidsBundlePlanKey,
   isKidsExtraPlanKey,
   KIDS_BASE_PRICE,
+  KIDS_INCLUDED_STUDENTS,
   KIDS_EXTRA_KID_PRICE,
-  KIDS_MATH_PLAN_KEY,
-  KIDS_ENGLISH_PLAN_KEY,
-  KIDS_ARABIC_PLAN_KEY,
-  KIDS_FRENCH_PLAN_KEY,
-  KIDS_SPANISH_PLAN_KEY,
-  KIDS_SCIENCE_PLAN_KEY,
-  KIDS_GEOGRAPHY_PLAN_KEY,
-  KIDS_CODING_PLAN_KEY,
-  KIDS_READING_PLAN_KEY,
+  KIDS_BUNDLE_PLAN_KEY,
+  KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE,
   KIDS_EXTRA_MATH_PLAN_KEY,
   KIDS_EXTRA_ENGLISH_PLAN_KEY,
   KIDS_EXTRA_ARABIC_PLAN_KEY,
@@ -90,9 +86,13 @@ import {
 // kids_math_order,
 // kids_english_order, kids_arabic_order, kids_french_order,
 // kids_spanish_order, kids_science_order, kids_geography_order,
-// kids_coding_order, kids_reading_order),
+// kids_coding_order, kids_reading_order, kids_bundle_order),
 // because each plan is a different product with a different
-// follow-up. No payment is taken here.
+// follow-up. No payment is taken here. The 9 kids_<subject>_order
+// tables are dormant since the bundle replaced the per-subject
+// plans — new Kids orders land in kids_bundle_order. Extra
+// Students lines still write into their subject's table until
+// Phase 8 retires /extra-students.
 //
 // System keys -> the name the owner sees in an add-on order's
 // subject and note. One list for all add-ons (see
@@ -133,15 +133,10 @@ const INSERT_BY_KEY = {
   [BRANDING_PLAN_KEY]: insertBrandingOrder,
   [CAR_ONETIME_PLAN_KEY]: insertCarOrder,
   [CAR_MONTHLY_PLAN_KEY]: insertCarOrder,
-  [KIDS_MATH_PLAN_KEY]: insertKidsMathOrder,
-  [KIDS_ENGLISH_PLAN_KEY]: insertKidsEnglishOrder,
-  [KIDS_ARABIC_PLAN_KEY]: insertKidsArabicOrder,
-  [KIDS_FRENCH_PLAN_KEY]: insertKidsFrenchOrder,
-  [KIDS_SPANISH_PLAN_KEY]: insertKidsSpanishOrder,
-  [KIDS_SCIENCE_PLAN_KEY]: insertKidsScienceOrder,
-  [KIDS_GEOGRAPHY_PLAN_KEY]: insertKidsGeographyOrder,
-  [KIDS_CODING_PLAN_KEY]: insertKidsCodingOrder,
-  [KIDS_READING_PLAN_KEY]: insertKidsReadingOrder,
+  // The 9 per-subject Kids plans left sale with the bundle — their
+  // keys are deliberately NOT here. New Kids orders go through the
+  // bundle key below, into kids_bundle_order.
+  [KIDS_BUNDLE_PLAN_KEY]: insertKidsBundleOrder,
   // Extra Students lines land in the SAME table as their subject's
   // Kids page (kids_<subject>_order) — they are extra places for an
   // existing school, not a new school. No new tables, no new insert
@@ -163,15 +158,17 @@ const INSERT_BY_KEY = {
 // throws, the error propagates — items placed before the failure stay
 // placed, and the caller reports the error.
 //
-// Kids lines carry extraKids (students beyond the first 3, +$1/month
-// each, already folded into item.price): the order row is inserted
-// with price = 5 + extras and extra_kids = N, and the owner email
-// carries an "Extra kids: N" line. extra_kids exists ONLY on the 9
-// kids_<subject>_order tables, so it is added to the insert data
-// ONLY for Kids plans — never for other plans, where the unknown
-// column would fail the insert. Old Kids order rows are
-// grandfathered: their stored price is never touched, only new
-// orders use the new price.
+// The Kids Bundle line carries extraKids (students beyond the
+// first 3, +$1/month or +$10/year each, already folded into
+// item.price) and term ('monthly'/'yearly'): the order row is
+// inserted into kids_bundle_order with price = term price +
+// extras, extra_kids = N and term, and the owner email carries an
+// "Extra kids: N" line plus the term. extra_kids exists ONLY on
+// the kids order tables, so it is added to the insert data ONLY
+// for the Bundle and Extra Students lines — never for other plans,
+// where the unknown column would fail the insert. Old Kids order
+// rows are grandfathered: their stored price is never touched,
+// only new orders use the new price.
 //
 // Extra Students lines (kids-extra-<subject>) are extra places for
 // a school that already exists. They insert into the SAME table as
@@ -201,15 +198,36 @@ const INSERT_BY_KEY = {
 export async function placeBusinessOrder({ name, email, phone, note, items }) {
   const placed = []
   const bundle = bundleFor(items || [])
+  const parts = bundleTotalsByTerm(bundle, items || [])
+  // A yearly Kids Bundle line is $/year, so the single "$X/month"
+  // note would be wrong for it: when a yearly line is in the cart
+  // the note lists each period separately instead. Carts without a
+  // yearly line keep the exact note they always had.
   const bundleNote = bundle.rate > 0
-    ? `Bundle discount applied — customer pays $${bundle.total.toFixed(2)}/month (list $${bundle.listTotal.toFixed(2)}, ${Math.round(bundle.rate * 100)}% off, saving $${bundle.savings.toFixed(2)}/month)`
+    ? (parts.hasYearly
+      ? (() => {
+        const bits = []
+        if (parts.hasMonthly) bits.push(`$${parts.monthly.total.toFixed(2)}/month`)
+        if (parts.hasYearly) bits.push(`$${parts.yearly.total.toFixed(2)}/year`)
+        if (parts.hasOneTime) bits.push(`$${parts.oneTime.total.toFixed(2)} one time`)
+        const listBits = []
+        if (parts.hasMonthly) listBits.push(`$${parts.monthly.list.toFixed(2)}/month`)
+        if (parts.hasYearly) listBits.push(`$${parts.yearly.list.toFixed(2)}/year`)
+        if (parts.hasOneTime) listBits.push(`$${parts.oneTime.list.toFixed(2)} one time`)
+        const saveBits = []
+        if (parts.hasMonthly && parts.monthly.savings > 0) saveBits.push(`$${parts.monthly.savings.toFixed(2)}/month`)
+        if (parts.hasYearly && parts.yearly.savings > 0) saveBits.push(`$${parts.yearly.savings.toFixed(2)}/year`)
+        if (parts.hasOneTime && parts.oneTime.savings > 0) saveBits.push(`$${parts.oneTime.savings.toFixed(2)} one time`)
+        return `Bundle discount applied — customer pays ${bits.join(' + ')} (list ${listBits.join(' + ')}, ${Math.round(bundle.rate * 100)}% off, saving ${saveBits.join(' + ')})`
+      })()
+      : `Bundle discount applied — customer pays $${bundle.total.toFixed(2)}/month (list $${bundle.listTotal.toFixed(2)}, ${Math.round(bundle.rate * 100)}% off, saving $${bundle.savings.toFixed(2)}/month)`)
     : null
   for (const item of items || []) {
     const insert = INSERT_BY_KEY[item.key]
     if (!insert) throw new Error('Unknown business plan: ' + item.key)
-    const isKids = isKidsPlanKey(item.key)
+    const isBundle = isKidsBundlePlanKey(item.key)
     const isExtra = isKidsExtraPlanKey(item.key)
-    const extraKids = (isKids || isExtra) ? Math.max(0, Number(item.extraKids) || 0) : 0
+    const extraKids = (isBundle || isExtra) ? Math.max(0, Number(item.extraKids) || 0) : 0
     if (isExtra && extraKids === 0) continue
     const schoolSlug = isExtra ? String(item.schoolSlug || '') : ''
     const newMonthlyTotal = isExtra ? KIDS_BASE_PRICE + extraKids * KIDS_EXTRA_KID_PRICE : null
@@ -324,6 +342,17 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
     const brandingNoteLine = isBrandingAddon
       ? `Remove Branding for ${brandingLabel} "${brandingShopSlug}" — free for the rest of this month; new monthly amount $5/month starts with the next payment. First month free.`
       : null
+    // A Kids Bundle line: one plan for all 9 subjects, first month
+    // free, then the chosen term starts. The term and the free month
+    // ride in the order row's note (kids_bundle_order has a term
+    // column — see the insert data below), so the owner can see
+    // exactly what was bought without opening the email extras.
+    const isBundleYearly = isBundle && item.term === 'yearly'
+    const bundleKidsNoteLine = isBundle
+      ? (isBundleYearly
+        ? `Yently Kids Bundle — all 9 subjects, first month free; $${Number(item.price).toFixed(2)}/year starts after the free month.${extraKids > 0 ? ` Includes ${extraKids} extra student${extraKids === 1 ? '' : 's'} beyond the first ${KIDS_INCLUDED_STUDENTS} (+$${extraKids * KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE}/year).` : ''}`
+        : `Yently Kids Bundle — all 9 subjects, first month free; $${Number(item.price).toFixed(2)}/month starts with the next payment.${extraKids > 0 ? ` Includes ${extraKids} extra student${extraKids === 1 ? '' : 's'} beyond the first ${KIDS_INCLUDED_STUDENTS} (+$${extraKids * KIDS_EXTRA_KID_PRICE}/month).` : ''}`)
+      : null
     // A Cars selling line (one-time $5 per car, or YENTLY seller
     // $20/month first month free): plain billable lines, not add-ons —
     // they DO get a tracking code (see below). The note names the
@@ -338,7 +367,7 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
       : isCarMonthly
         ? 'YENTLY Car Seller monthly — first month free; $20/month starts with the next payment. Unlimited listings while subscribed.'
         : null
-    const noteLine = extraNoteLine || cleanNoteLine || directNoteLine || reportsNoteLine || tvNoteLine || chatNoteLine || brandingNoteLine || carNoteLine
+    const noteLine = bundleKidsNoteLine || extraNoteLine || cleanNoteLine || directNoteLine || reportsNoteLine || tvNoteLine || chatNoteLine || brandingNoteLine || carNoteLine
     const itemNote = noteLine ? (note ? `${note}\n${noteLine}` : noteLine) : note
     await insert({
       customer_name: name,
@@ -347,7 +376,8 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
       plan: item.name,
       price: item.price,
       note: itemNote,
-      ...((isKids || isExtra) ? { extra_kids: extraKids } : {}),
+      ...((isBundle || isExtra) ? { extra_kids: extraKids } : {}),
+      ...(isBundle ? { term: isBundleYearly ? 'yearly' : 'monthly' } : {}),
       ...(isCleanAddon ? { system: cleanSystem, shop_slug: cleanShopSlug, clean_slug: cleanSlug } : {}),
     }, {
       // sold: marks this as a System / Add-on JUST PURCHASED. The
@@ -359,6 +389,13 @@ export async function placeBusinessOrder({ name, email, phone, note, items }) {
       price: item.price,
       ...(bundleNote ? { bundle_discount: bundleNote } : {}),
       ...(extraKids > 0 ? { extra_kids: `Extra kids: ${extraKids}` } : {}),
+      ...(isBundle ? {
+        isKidsBundle: true,
+        term: isBundleYearly ? 'yearly' : 'monthly',
+        ...(isBundleYearly
+          ? { new_yearly_total: `New yearly amount: $${Number(item.price).toFixed(2)}/year — starts after the free month.` }
+          : { new_monthly_total: `New monthly amount: $${Number(item.price).toFixed(2)}/month — starts with the next payment; first month free.` }),
+      } : {}),
       ...(isExtra ? {
         isExtraStudents: true,
         school_slug: schoolSlug,

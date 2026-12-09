@@ -18,7 +18,7 @@ import { supabase } from './supabaseClient'
 // returns null, and the caller still places/shows the order with no
 // code. The order itself always succeeds even if tracking fails.
 
-// Plan key -> order table, for all 30 Business Systems plans.
+// Plan key -> order table, for all 24 Business Systems plans.
 // (Simple Website 'b:website' orders land in barber_order, same as
 // the insert map in businessData.js. Golden Link and Your Own Domain
 // land in clean_link_order, same as Clean Link.)
@@ -46,15 +46,11 @@ export const TABLE_BY_KEY = {
   'branding:website': 'branding_order',
   'car:onetime': 'car_order',
   'car:monthly': 'car_order',
-  'kids-math': 'kids_math_order',
-  'kids-english': 'kids_english_order',
-  'kids-arabic': 'kids_arabic_order',
-  'kids-french': 'kids_french_order',
-  'kids-spanish': 'kids_spanish_order',
-  'kids-science': 'kids_science_order',
-  'kids-geography': 'kids_geography_order',
-  'kids-coding': 'kids_coding_order',
-  'kids-reading': 'kids_reading_order',
+  // The 9 per-subject Kids plans left sale with the bundle — their
+  // keys are deliberately NOT here. New Kids orders track against
+  // kids_bundle_order. (The 9 kids_<subject>_order tables stay in
+  // the DB, dormant, for history.)
+  'kids-bundle': 'kids_bundle_order',
 }
 
 // Create the tracking row for one placed order and return its code
