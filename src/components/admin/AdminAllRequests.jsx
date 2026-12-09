@@ -89,15 +89,15 @@ const PLAN_BY_SYSTEM_NAME = {
   'Live Chat': 'chat:website',
   'Clean Link': 'clean:website',
   'Direct Upload': 'direct:website',
-  'Kids Math': 'kids-math',
-  'Kids English': 'kids-english',
-  'Kids Arabic': 'kids-arabic',
-  'Kids French': 'kids-french',
-  'Kids Spanish': 'kids-spanish',
-  'Kids Science': 'kids-science',
-  'Kids Geography': 'kids-geography',
-  'Kids Coding': 'kids-coding',
-  'Kids Reading': 'kids-reading',
+  'Kids Math': 'kids-bundle',
+  'Kids English': 'kids-bundle',
+  'Kids Arabic': 'kids-bundle',
+  'Kids French': 'kids-bundle',
+  'Kids Spanish': 'kids-bundle',
+  'Kids Science': 'kids-bundle',
+  'Kids Geography': 'kids-bundle',
+  'Kids Coding': 'kids-bundle',
+  'Kids Reading': 'kids-bundle',
 }
 
 // car_inquiries rows carry their source in car_name. Returns the
@@ -115,7 +115,7 @@ const inquirySource = (carName) => {
   if (tag === 'Books for Kids — Notify Me') return { source: 'Books for Kids — notify me', template: 'generic' }
   if (tag === 'Pay Flight') return { source: 'Pay Flight — ready to pay', template: 'flights' }
   const kids = tag.match(/^Kids (Math|English|Arabic|French|Spanish|Science|Geography|Coding|Reading) Request$/)
-  if (kids) return { source: `Yently Kids ${kids[1]} — request form`, template: 'kids-' + kids[1].toLowerCase() }
+  if (kids) return { source: `Yently Kids ${kids[1]} — request form`, template: 'kids-bundle' }
   const sys = tag.match(/^([A-Za-z ]+) Request$/)
   if (sys && PLANS[PLAN_BY_SYSTEM_NAME[sys[1]]]) {
     const key = PLAN_BY_SYSTEM_NAME[sys[1]]

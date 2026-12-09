@@ -34,7 +34,7 @@ const SITE = 'https://yently.com'
 // where the site says so: first month free on every business system
 // (hub hero), Live Chat and Direct Upload (their ad pages); TV
 // Gallery and Clean Link carry no free-month claim here; Kids has
-// no free month at all.
+// a free first month too — the bundle's first month is free.
 const PLANS = {
   'r:website': { label: 'Restaurant', tab: 'restaurants', price: 40, blurb: 'a restaurant ordering page with a live kitchen', freeMonth: true },
   'p:website': { label: 'POS', tab: 'pos', price: 50, blurb: 'a point of sale page — your own register, with stock that updates itself and receipts kept', freeMonth: true },
@@ -53,15 +53,11 @@ const PLANS = {
   'chat:website': { label: 'Live Chat', tab: 'live-chat', price: 3, blurb: 'a live chat bubble for your website', freeMonth: true },
   'clean:website': { label: 'Clean Link', tab: 'clean-link', price: 2, blurb: 'a short, clean yently.com link for your page', freeMonth: false },
   'direct:website': { label: 'Direct Upload', tab: 'direct-upload', price: 5, blurb: 'Direct Upload — your uploads go live straight away, no waiting for approval', freeMonth: true },
-  'kids-math': { label: 'Kids Math', tab: 'kids-math', price: 5, kids: 'Math' },
-  'kids-english': { label: 'Kids English', tab: 'kids-english', price: 5, kids: 'English' },
-  'kids-arabic': { label: 'Kids Arabic', tab: 'kids-arabic', price: 5, kids: 'Arabic' },
-  'kids-french': { label: 'Kids French', tab: 'kids-french', price: 5, kids: 'French' },
-  'kids-spanish': { label: 'Kids Spanish', tab: 'kids-spanish', price: 5, kids: 'Spanish' },
-  'kids-science': { label: 'Kids Science', tab: 'kids-science', price: 5, kids: 'Science' },
-  'kids-geography': { label: 'Kids Geography', tab: 'kids-geography', price: 5, kids: 'Geography' },
-  'kids-coding': { label: 'Kids Coding', tab: 'kids-coding', price: 5, kids: 'Coding' },
-  'kids-reading': { label: 'Kids Reading', tab: 'kids-reading', price: 5, kids: 'Reading' },
+  // One Yently Kids plan now: the bundle (all 9 subjects, one family
+  // login). `kids: 'Bundle'` makes the templates below read
+  // "Yently Kids Bundle" — serviceName, the thank-you line and the
+  // source template all build it from `kids` the same way.
+  'kids-bundle': { label: 'Yently Kids Bundle', tab: 'kids-hub', price: 5, kids: 'Bundle' },
 }
 
 // The pay link for a plan: a deep link that opens the ad page, adds
@@ -86,7 +82,9 @@ const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'there'
 // set one, otherwise the request's template key when it is a plan
 // key. Returns the PLANS entry (plus its key) or null.
 const planInfo = (row) => {
-  const key = row.planKey || (row.template && PLANS[row.template] ? row.template : null)
+  let key = row.planKey || row.template || null
+  // Stale per-subject Kids keys (old requests/orders) now mean the bundle.
+  if (key && key !== 'kids-bundle' && String(key).startsWith('kids-')) key = 'kids-bundle'
   if (!key || !PLANS[key]) return null
   return { key, ...PLANS[key] }
 }
@@ -125,7 +123,7 @@ TEMPLATES['thank-you'] = {
     } else if (info) {
       service = info.kids ? `Yently Kids ${info.kids}` : info.label
       priceLine = info.kids
-        ? '$5/month for the first 3 students, then $1/month for each extra student'
+        ? '$5/month or $50/year for all 9 subjects, first 3 students included, +$1/month (+$10/year) per extra student, first month free'
         : `$${info.price}/month${info.freeMonth ? ', first month free' : ''}`
     } else if (row.serviceLabel) {
       service = row.serviceLabel
@@ -189,9 +187,9 @@ for (const [key, plan] of Object.entries(PLANS)) {
         body:
 `Hi ${firstName(row.name)},
 
-Thanks for asking about Yently Kids ${plan.kids} for your school. It's $5/month for the first 3 students, then $1/month for each extra student — no free month, and you can cancel anytime.
+Thanks for asking about Yently Kids ${plan.kids} for your school. It's $5/month or $50/year for all 9 subjects — first 3 students included, +$1/month (+$10/year) for each extra student. The first month is free, and you can cancel anytime.
 
-You can add it to your cart here: ${payLinkFor(key)} — when you check out, we'll set up your school and send your link and login by email. If you have more than 3 students, you can add the extra ones in your cart.
+You can add it to your cart here: ${payLinkFor(key)} — when you check out, we'll set up your family's page and send your link and login by email. If you have more than 3 students, you can add the extra ones in your cart.
 
 Any questions, just reply to this email.
 

@@ -45,15 +45,12 @@ const SYSTEMS = [
   { key: 'rentals', label: 'Car Rental', table: 'rentals_shops', orderTable: 'rentals_order', folder: 'rentals', param: 'c', price: 20 },
   { key: 'laundry', label: 'Laundry', table: 'laundry_shops', orderTable: 'laundry_order', folder: 'laundry', param: 'l', price: 20 },
   { key: 'gym', label: 'Gym', table: 'gym_shops', orderTable: 'gym_order', folder: 'gym', param: 's', price: 20 },
-  { key: 'kids-math', label: 'Kids Math', table: 'kids_math_shops', orderTable: 'kids_math_order', folder: 'kids-math', param: 's', price: 5 },
-  { key: 'kids-english', label: 'Kids English', table: 'kids_english_shops', orderTable: 'kids_english_order', folder: 'kids-english', param: 's', price: 5 },
-  { key: 'kids-arabic', label: 'Kids Arabic', table: 'kids_arabic_shops', orderTable: 'kids_arabic_order', folder: 'kids-arabic', param: 's', price: 5 },
-  { key: 'kids-french', label: 'Kids French', table: 'kids_french_shops', orderTable: 'kids_french_order', folder: 'kids-french', param: 's', price: 5 },
-  { key: 'kids-spanish', label: 'Kids Spanish', table: 'kids_spanish_shops', orderTable: 'kids_spanish_order', folder: 'kids-spanish', param: 's', price: 5 },
-  { key: 'kids-science', label: 'Kids Science', table: 'kids_science_shops', orderTable: 'kids_science_order', folder: 'kids-science', param: 's', price: 5 },
-  { key: 'kids-geography', label: 'Kids Geography', table: 'kids_geography_shops', orderTable: 'kids_geography_order', folder: 'kids-geography', param: 's', price: 5 },
-  { key: 'kids-coding', label: 'Kids Coding', table: 'kids_coding_shops', orderTable: 'kids_coding_order', folder: 'kids-coding', param: 's', price: 5 },
-  { key: 'kids-reading', label: 'Kids Reading', table: 'kids_reading_shops', orderTable: 'kids_reading_order', folder: 'kids-reading', param: 's', price: 5 },
+  // One Yently Kids plan now: the bundle. The bundle account row holds
+  // the shared family login (u/p/epass) for all 9 subjects, and the
+  // home page link is yently.com/kids?s=<slug>. Bundle orders land in
+  // kids_bundle_order (with term + extra_kids); the per-subject order
+  // tables stay dormant for history.
+  { key: 'kids-bundle', label: 'Yently Kids Bundle', table: 'kids_bundle_accounts', orderTable: 'kids_bundle_order', folder: 'kids', param: 's', price: 5 },
 ]
 
 const ADDON_TABLES = [
@@ -166,6 +163,13 @@ export default function AdminCustomerWelcome() {
   const pageLink = shop ? (cleanLinks.length > 0 ? cleanLinkUrl(cleanLinks[0]) : standardLink(sys, shop.slug)) : ''
   const latestOrder = orders.length > 0 ? orders[0] : null
   const monthlyPrice = latestOrder && latestOrder.price != null ? Number(latestOrder.price) : sys.price
+  // The bundle price line: $/month or $/year by the order's term, all 9
+  // subjects, first month free. Other systems keep the old line.
+  const orderTerm = latestOrder && latestOrder.term ? latestOrder.term : null
+  const orderExtras = latestOrder && latestOrder.extra_kids != null ? Number(latestOrder.extra_kids) : 0
+  const priceLine = isKids(sys.key)
+    ? `${sys.label} — $${monthlyPrice}/${orderTerm === 'yearly' ? 'year' : 'month'} for all 9 subjects, first 3 students included${orderExtras > 0 ? ` + ${orderExtras} extra student${orderExtras === 1 ? '' : 's'}` : ''}. First month free.`
+    : `${sys.label} — $${monthlyPrice}/month. First month free where stated on yently.com.`
 
   // The composed email: subject + plain-text body. The HTML preview
   // below renders the same facts from the same data.
@@ -184,7 +188,7 @@ export default function AdminCustomerWelcome() {
     lines.push(`Setup password: ${o.shop?.p || '—'}`)
     lines.push(`${o.teamLabel}: ${o.shop?.epass || 'none set — the page is open'}`)
     lines.push('')
-    lines.push(`${o.sys.label} — $${o.monthlyPrice}/month${o.sys.key.startsWith('kids-') ? ' for the first 3 students (+$1/month per extra student)' : ''}. First month free where stated on yently.com.`)
+    lines.push(o.priceLine)
     if (o.addons.length > 0) {
       lines.push('')
       lines.push('Your add-ons:')
@@ -212,7 +216,7 @@ export default function AdminCustomerWelcome() {
     setBodyEdited(false)
   }
 
-  const snapshot = () => ({ sys, shop, customerName, pageLink, cleanLinks, addons, magicLink, teamLabel, monthlyPrice })
+  const snapshot = () => ({ sys, shop, customerName, pageLink, cleanLinks, addons, magicLink, teamLabel, monthlyPrice, priceLine })
 
   // Shops for the picked system.
   useEffect(() => {
@@ -220,7 +224,7 @@ export default function AdminCustomerWelcome() {
     setShops([]); setShopSlug(''); setShop(null); setOrders([]); setAddons([]); setCleanLinks([])
     setEmail(''); setCustomerName(''); setMagicLink(''); setMagicState(''); setSubject(''); setBody('')
     setLoading('Loading shops…')
-    supabase.from(sys.table).select('id, slug, name, u, p, epass, note').order('name').then(({ data, error }) => {
+    supabase.from(sys.table).select('id, slug, name, u, p, epass').order('name').then(({ data, error }) => {
       if (!alive) return
       setLoading('')
       if (error) { setStatus('Could not load shops: ' + error.message); return }
@@ -258,8 +262,14 @@ export default function AdminCustomerWelcome() {
     const addr = (email || '').trim()
     if (!addr || !addr.includes('@')) { setOrders([]); setAddons([]); return }
     emailTimer.current = setTimeout(() => {
+      // The bundle order row also carries term + extra_kids (monthly/yearly
+      // price), which the price line below needs; other order tables don't
+      // have those columns, so they are only asked for on the bundle.
+      const orderCols = sys.key === 'kids-bundle'
+        ? 'id, customer_name, customer_email, customer_phone, plan, price, note, created_at, term, extra_kids'
+        : 'id, customer_name, customer_email, customer_phone, plan, price, note, created_at'
       Promise.all([
-        supabase.from(sys.orderTable).select('id, customer_name, customer_email, customer_phone, plan, price, note, created_at').eq('customer_email', addr).order('created_at', { ascending: false }).limit(5),
+        supabase.from(sys.orderTable).select(orderCols).eq('customer_email', addr).order('created_at', { ascending: false }).limit(5),
         ...ADDON_TABLES.map(a => supabase.from(a.table).select('id, customer_name, customer_email, plan, price, created_at').eq('customer_email', addr).order('created_at', { ascending: false }).limit(5)),
       ]).then(([main, ...rest]) => {
         const mainRows = Array.isArray(main?.data) ? main.data : []
@@ -365,7 +375,7 @@ export default function AdminCustomerWelcome() {
                 <p><b>{shop.name || shop.slug}</b> — page: <a href={pageLink} target="_blank" rel="noreferrer">{pageLink}</a>{cleanLinks.length > 0 ? ' (short link)' : ''}</p>
                 <p>Setup username: <b>{shop.u || '—'}</b> · Setup password: <b>{shop.p || '—'}</b> · {teamLabel}: <b>{shop.epass || 'none set — the page is open'}</b></p>
                 {cleanLinks.length > 0 && <p>Clean link{cleanLinks.length > 1 ? 's' : ''}: {cleanLinks.map(c => `${SITE}/${c.slug}`).join(', ')}</p>}
-                {orders.length > 0 && <p>Orders found: {orders.map(o => `${o.plan || sys.label} — $${Number(o.price || 0)}/month`).join(' · ')}</p>}
+                {orders.length > 0 && <p>Orders found: {orders.map(o => `${o.plan || sys.label} — $${Number(o.price || 0)}/${o.term === 'yearly' ? 'year' : 'month'}`).join(' · ')}</p>}
                 {addons.length > 0 && <p>Add-ons bought: {addons.map(a => `${a.plan || a.label}${a.price != null ? ` — $${Number(a.price)}/month` : ''}`).join(' · ')}</p>}
                 {orders.length === 0 && addons.length === 0 && email.includes('@') && <p className="hint">No orders found for this email yet — the email still composes; check the email is the one they ordered with.</p>}
               </div>
@@ -425,7 +435,7 @@ export default function AdminCustomerWelcome() {
                     <div>Setup password: <b>{shop.p || '—'}</b></div>
                     <div>{teamLabel}: <b>{shop.epass || 'none set — the page is open'}</b></div>
                   </div>
-                  <p>{sys.label} — <b>${monthlyPrice}/month</b>. First month free where stated on yently.com.</p>
+                  <p>{priceLine}</p>
                   {addons.length > 0 && (
                     <div>
                       <p><b>Your add-ons:</b></p>
