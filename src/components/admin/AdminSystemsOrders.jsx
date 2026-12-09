@@ -12,10 +12,15 @@ import CancelOrderForm, { isGateableOrderTable, systemForOrderTable } from './Ca
 // source of truth for status — never invent one: a row shows exactly
 // the status stored on it, capitalised. Price is the plan's list
 // price, shown as "$X/month" — system orders are monthly plans,
-// EXCEPT the Cars one-time listing ($5, no "/month"): Cars have two
-// plans on one order table (car_order), told apart by the plan NAME
-// on the tracking row (order rows store the plan NAME, not the key —
-// see placeBusinessOrder) — see planLabel / priceSuffix below.
+// EXCEPT the Cars one-time listing ($5, no "/month") and the Kids
+// Bundle yearly term ($50/year, +$10/year per extra kid — shown
+// "/year"): Cars have two plans on one order table (car_order), told
+// apart by the plan NAME on the tracking row (order rows store the
+// plan NAME, not the key — see placeBusinessOrder) — see planLabel /
+// priceSuffix below. The tracking row carries no term column, so a
+// bundle row's term is fetched from kids_bundle_order when the page
+// loads (see load) and again when the row is expanded (see
+// loadSource) — without it a $70/year order would read "$70/month".
 //
 // Filter definitions (chosen for this page, stated here so the choice
 // is visible): completed = status 'delivered'; not completed =
@@ -66,7 +71,9 @@ const PLANS = [
   { table: 'live_chat_order', label: 'Live Chat', group: 'addons', price: 3 },
   { table: 'clean_link_order', label: 'Clean Link', group: 'addons', price: 2 },
   { table: 'direct_upload_order', label: 'Direct Upload', group: 'addons', price: 5 },
-  // Yently Kids (9)
+  // Yently Kids (9 + the bundle — the 9 per-subject rows are historic;
+  // new Kids orders land in kids_bundle_order, one row per family)
+  { table: 'kids_bundle_order', label: 'Yently Kids Bundle', group: 'kids', price: 5 },
   { table: 'kids_math_order', label: 'Kids Math', group: 'kids', price: 5 },
   { table: 'kids_english_order', label: 'Kids English', group: 'kids', price: 5 },
   { table: 'kids_arabic_order', label: 'Kids Arabic', group: 'kids', price: 5 },
@@ -87,7 +94,15 @@ const PLAN_BY_TABLE = Object.fromEntries(PLANS.map(p => [p.table, p]))
 // apart.
 const CAR_PLAN_LABELS = { [CAR_ONETIME_PLAN_NAME]: 'Car — one-time listing', [CAR_MONTHLY_PLAN_NAME]: 'Car — YENTLY seller' }
 const planLabel = (r) => CAR_PLAN_LABELS[r.plan] || PLAN_BY_TABLE[r.order_table]?.label || r.plan || r.order_table || '—'
-const priceSuffix = (r) => (r.plan === CAR_ONETIME_PLAN_NAME ? '' : '/month')
+// The Kids Bundle is the only plan with a yearly term: a yearly
+// bundle order shows "$70/year", a monthly one "$7/month". The term
+// rides on the row (fetched in load, or from the source order on
+// expand) — order_tracking itself has no term column.
+const priceSuffix = (r) => {
+  if (r.plan === CAR_ONETIME_PLAN_NAME) return ''
+  if (r.order_table === 'kids_bundle_order' && r.term === 'yearly') return '/year'
+  return '/month'
+}
 
 const STATUSES = ['received', 'preparing', 'ready', 'delivered', 'cancelled']
 const STATUS_ORDER = { received: 0, preparing: 1, ready: 2, delivered: 3, cancelled: -1 }
@@ -129,7 +144,21 @@ export default function AdminSystemsOrders() {
         .eq('kind', 'system')
         .order('created_at', { ascending: false })
       if (error) throw error
-      setRows(data || [])
+      let list = data || []
+      // Bundle rows need their term for the price suffix (see
+      // priceSuffix): order_tracking has no term column, so fetch it
+      // from kids_bundle_order for the bundle rows on this page. A
+      // failure here never blanks the page — the rows still load and
+      // the term arrives when a row is expanded (see loadSource).
+      const bundleIds = list.filter(r => r.order_table === 'kids_bundle_order' && r.order_id !== null && r.order_id !== undefined).map(r => r.order_id)
+      if (bundleIds.length > 0) {
+        const { data: terms, error: termErr } = await supabase.from('kids_bundle_order').select('id, term').in('id', bundleIds)
+        if (!termErr && terms) {
+          const byId = Object.fromEntries(terms.map(t => [t.id, t.term]))
+          list = list.map(r => r.order_table === 'kids_bundle_order' ? { ...r, term: byId[r.order_id] || null } : r)
+        }
+      }
+      setRows(list)
     } catch (err) {
       setLoadError('Could not load system orders: ' + err.message)
       setRows([])
@@ -147,6 +176,10 @@ export default function AdminSystemsOrders() {
       const { data, error } = await supabase.from(r.order_table).select('*').eq('id', r.order_id).maybeSingle()
       if (error) throw error
       setSourceByKey(prev => ({ ...prev, [key]: data || null }))
+      // A bundle source row carries the term the tracking row lacks —
+      // attach it to the row so the price suffix is right even if the
+      // eager term fetch in load() failed.
+      if (data && data.term) setRows(prev => (prev || []).map(o => (o.code === r.code ? { ...o, term: data.term } : o)))
       if (!data) setSourceErrorByKey(prev => ({ ...prev, [key]: 'Could not load the original order.' }))
     } catch (err) {
       setSourceErrorByKey(prev => ({ ...prev, [key]: 'Could not load the original order.' }))
@@ -279,9 +312,15 @@ export default function AdminSystemsOrders() {
         <CancelOrderForm
           key={'cancel-' + cancelRow.code}
           title={`Cancel order ${cancelRow.code}?`}
-          initialSystem={systemForOrderTable(cancelRow.order_table)}
-          initialSlug={cancelRow.shop_slug || ''}
-          showSlug={isGateableOrderTable(cancelRow.order_table)}
+          // A bundle order cancels status-only for now: the /kids home
+          // page does not read cancelled_services for 'kids-bundle'
+          // yet (Phase 8 owns that gate), so pre-filling the gate
+          // would claim "The service page is offline" when it is not.
+          // The admin can still type a system by hand — without a
+          // slug the gate is skipped either way.
+          initialSystem={cancelRow.order_table === 'kids_bundle_order' ? '' : systemForOrderTable(cancelRow.order_table)}
+          initialSlug={cancelRow.order_table === 'kids_bundle_order' ? '' : (cancelRow.shop_slug || '')}
+          showSlug={cancelRow.order_table === 'kids_bundle_order' ? false : isGateableOrderTable(cancelRow.order_table)}
           submitLabel="Cancel order"
           noteLabel="Reason"
           onSubmit={doCancelOrder}
@@ -388,6 +427,9 @@ export default function AdminSystemsOrders() {
                               <p><b>Customer on the original order:</b> {src.customer_name || '—'}{src.customer_email ? ` · ${src.customer_email}` : ''}{src.customer_phone ? ` · ${src.customer_phone}` : ''} · <b>Price:</b> {src.price !== undefined && src.price !== null ? money(src.price) + priceSuffix(r) : '—'}</p>
                               {PLAN_BY_TABLE[r.order_table]?.group === 'kids' && (
                                 <p><b>Extra kids:</b> {src.extra_kids ? `+${src.extra_kids} (limit 3 + ${src.extra_kids} = ${3 + Number(src.extra_kids)} kids)` : '0 — the 3 included kids only'}</p>
+                              )}
+                              {r.order_table === 'kids_bundle_order' && src.term && (
+                                <p><b>Term:</b> {src.term === 'yearly' ? 'Yearly' : 'Monthly'}</p>
                               )}
                               <p className="hint">Ordered {src.created_at ? fmtDate(src.created_at) : '—'} · source table {r.order_table} · row #{src.id ?? r.order_id}</p>
                             </>

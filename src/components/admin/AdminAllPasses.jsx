@@ -42,10 +42,17 @@ import DraftView from './DraftView'
 //     + paid extras). The number input changes paid_extra_kids on
 //     the school's own shops row — a direct owner update, the same
 //     write path as Save above (every kids shops table has an
-//     "owner all" policy for the admin email, so no RPC is needed).
+//     "owner all" policy for the admin email, so no RPC is needed) —
+//     EXCEPT on a bundle-family row, where it calls
+//     set_kids_bundle_paid_extra: one admin edit writes the bundle
+//     account AND mirrors to all 9 subject schools in a single
+//     transaction, so the family limit (3 + paid extra) never
+//     desyncs between the family row and its schools.
 //     The student count comes from live_data.students, fetched in a
 //     separate query so a table that has not gained the
 //     paid_extra_kids column yet cannot break the whole Kids group.
+//     A bundle family's students come from its own students column
+//     (kids_bundle_accounts has no live_data).
 //
 // AUTOMATIC: the page reads the pass tables live on every load, so a
 // new pass in any system below appears here on its own, the moment it
@@ -86,6 +93,21 @@ const SHOP_TABLES = ['diner_restaurants', 'barbershop_shops', 'pos_stores', 'dea
 // fetch in load().
 const KIDS_SHOP_TABLES = ['kids_math_shops', 'kids_english_shops', 'kids_arabic_shops', 'kids_french_shops', 'kids_spanish_shops', 'kids_science_shops', 'kids_geography_shops', 'kids_coding_shops', 'kids_reading_shops']
 
+// A bundle-family row links to each subject school's page through
+// the KIDS_SUBJECTS map below (yently.com/kids-<subject>?s=<slug>)
+// — the subject rows themselves stay visible below the family row
+// in this group.
+
+// A bundle-family row (kids_bundle_accounts): one row per family in
+// the Kids group. It is NOT a shop row — no draft, no approve, no
+// delete here (removing a family means its bundle account + 9
+// subject schools + owner email + clean links, which needs a
+// cascade-delete RPC — follow-up, not in Phase 6) — but it shares
+// the shop rows' edit inputs (family name, owner email, teacher
+// password) and its Kids number writes through the bundle RPCs.
+const isBundleRow = (r) => r && r.table === 'kids_bundle_accounts'
+const isShopOrBundleRow = (r) => SHOP_TABLES.includes(r.table) || isBundleRow(r)
+
 // Shop table -> the system key the recovery mapping uses
 // (shop_owner_emails.owner_type, same keys as the Live Chat and
 // Direct Upload switches: 'diner', 'kids-arabic', ...).
@@ -111,6 +133,7 @@ const SHOP_OWNER_TYPE = {
   kids_geography_shops: 'kids-geography',
   kids_coding_shops: 'kids-coding',
   kids_reading_shops: 'kids-reading',
+  kids_bundle_accounts: 'kids-bundle',
 }
 
 // Demo shop slug per shop table — a new shop starts with its demo's
@@ -314,7 +337,7 @@ export default function AdminAllPasses() {
       if (error) { failedGroups.push(key); return [] }
       return data || []
     }
-    const [providers, formRows, employees, passRows, intakeRows, dinerRows, shopRows, uploadRows, folderRows, posRows, dealerRows, employeeRows, bodyshopRows, housesRows, doctorRows, holidayRows, rentalsRows, laundryRows, gymRows, kidsMathRows, kidsEnglishRows, kidsArabicRows, kidsFrenchRows, kidsSpanishRows, kidsScienceRows, kidsGeographyRows, kidsCodingRows, kidsReadingRows, cleanLinkRows, ownerEmailRows] = await Promise.all([
+    const [providers, formRows, employees, passRows, intakeRows, dinerRows, shopRows, uploadRows, folderRows, posRows, dealerRows, employeeRows, bodyshopRows, housesRows, doctorRows, holidayRows, rentalsRows, laundryRows, gymRows, kidsMathRows, kidsEnglishRows, kidsArabicRows, kidsFrenchRows, kidsSpanishRows, kidsScienceRows, kidsGeographyRows, kidsCodingRows, kidsReadingRows, kidsBundleRows, cleanLinkRows, ownerEmailRows] = await Promise.all([
       grab('stores', supabase.from('store_providers').select('id, name')),
       grab('stores', supabase.from('providersForm').select('id, provider_id, f, u, p, comment').order('f')),
       grab('chat', supabase.from('employees').select('id, firstName, lastName')),
@@ -343,6 +366,10 @@ export default function AdminAllPasses() {
       grab('kids', supabase.from('kids_geography_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
       grab('kids', supabase.from('kids_coding_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
       grab('kids', supabase.from('kids_reading_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
+      // The bundle account has no note and no draft_status column —
+      // only columns that exist are selected (a bad select here
+      // would silently drop the whole family row: grab returns []).
+      grab('kids', supabase.from('kids_bundle_accounts').select('id, slug, name, u, p, epass').order('name')),
       grab('cleanlinks', supabase.from('clean_links').select('id, slug, system, shop_slug').order('slug')),
       grab('owneremails', supabase.from('shop_owner_emails').select('owner_type, owner_key, owner_email')),
     ])
@@ -350,15 +377,20 @@ export default function AdminAllPasses() {
     // table has not gained paid_extra_kids yet, that fetch fails and
     // the Kids column says so — the pass rows above still load.
     const kidsInfo = {}
-    const extras = await Promise.all(KIDS_SHOP_TABLES.map(async (t) => {
-      const { data, error } = await supabase.from(t).select('id, live_data, paid_extra_kids')
+    // The bundle accounts table carries students as a top-level JSON
+    // column (it has no live_data) — the same loop counts it, keyed
+    // 'kids_bundle_accounts:<id>' like the rest.
+    const extras = await Promise.all([...KIDS_SHOP_TABLES, 'kids_bundle_accounts'].map(async (t) => {
+      const cols = t === 'kids_bundle_accounts' ? 'id, students, paid_extra_kids' : 'id, live_data, paid_extra_kids'
+      const { data, error } = await supabase.from(t).select(cols)
       if (error) return { table: t, rows: null }
       return { table: t, rows: data || [] }
     }))
     for (const { table, rows } of extras) {
       if (!rows) continue
       for (const r of rows) {
-        const students = Array.isArray(r.live_data && r.live_data.students) ? r.live_data.students.length : 0
+        const list = Array.isArray(r.students) ? r.students : (r.live_data && r.live_data.students)
+        const students = Array.isArray(list) ? list.length : 0
         kidsInfo[table + ':' + r.id] = { students, paidExtra: Number(r.paid_extra_kids) || 0 }
       }
     }
@@ -410,6 +442,10 @@ export default function AdminAllPasses() {
       ...rentalsRows.map(r => shopRow('rentals', 'rentals', 'Car Rental pass', 'rentals_shops', '/rentals?c=', r)),
       ...laundryRows.map(r => shopRow('laundry', 'laundry', 'Laundry pass', 'laundry_shops', '/laundry?l=', r)),
       ...gymRows.map(r => shopRow('gym', 'gym', 'Gym pass', 'gym_shops', '/gym?s=', r)),
+      // One row per bundle family, FIRST in the Kids group — its
+      // family login opens all 9 subjects, and its Kids number sets
+      // the limit for all 9 schools at once (set_kids_bundle_paid_extra).
+      ...kidsBundleRows.map(r => shopRow('kids-bundle', 'kids', 'Kids Bundle pass', 'kids_bundle_accounts', '/kids?s=', r)),
       ...kidsMathRows.map(r => shopRow('kids-math', 'kids', 'Kids Math pass', 'kids_math_shops', '/kids-math?s=', r)),
       ...kidsEnglishRows.map(r => shopRow('kids-english', 'kids', 'Kids English pass', 'kids_english_shops', '/kids-english?s=', r)),
       ...kidsArabicRows.map(r => shopRow('kids-arabic', 'kids', 'Kids Arabic pass', 'kids_arabic_shops', '/kids-arabic?s=', r)),
@@ -483,6 +519,13 @@ export default function AdminAllPasses() {
     if (r.table === 'providersForm') {
       // Manage also stamps updated_at on a provider-form update.
       fields = { u: edit.user.trim(), p: edit.pass, comment: edit.note, updated_at: new Date().toISOString() }
+    } else if (isBundleRow(r)) {
+      if (!edit.customer.trim()) { setEditError('The family name is required.'); return }
+      // No direct write: the bundle account has no note column, and
+      // its name + login are mirrored to all 9 subject schools by
+      // RPC inside the try below. fields stays null to skip the
+      // direct update.
+      fields = null
     } else if (SHOP_TABLES.includes(r.table)) {
       if (!edit.customer.trim()) { setEditError('The shop name is required.'); return }
       fields = { u: edit.user.trim(), p: edit.pass, epass: edit.epass || '', name: edit.customer.trim(), note: edit.note }
@@ -494,13 +537,30 @@ export default function AdminAllPasses() {
     }
     setSavingEdit(true)
     try {
-      const { error } = await supabase.from(r.table).update(fields).eq('id', r.id)
-      if (error) { setEditError('Cannot save: ' + error.message); return }
+      if (isBundleRow(r)) {
+        // Credentials go through set_kids_bundle_login so all 10
+        // rows (bundle + 9 subject schools) stay in step — a direct
+        // write here would desync the schools. The name goes through
+        // set_kids_bundle_name for the same reason (it also rewrites
+        // live_data/draft_data -> 'name' on the 9 schools).
+        const credChanged = edit.user.trim() !== (r.user || '') || edit.pass !== (r.pass || '') || (edit.epass || '') !== (r.epass || '')
+        if (credChanged) {
+          const { error: loginErr } = await supabase.rpc('set_kids_bundle_login', { p_slug: r.ownerKey, p_u: r.user || '', p_p: r.pass || '', p_new_u: edit.user.trim(), p_new_p: edit.pass, p_new_epass: edit.epass || '' })
+          if (loginErr) { setEditError('Cannot save the login: ' + loginErr.message); return }
+        }
+        if (edit.customer.trim() !== (r.customer || '')) {
+          const { error: nameErr } = await supabase.rpc('set_kids_bundle_name', { p_slug: r.ownerKey, p_name: edit.customer.trim() })
+          if (nameErr) { setEditError('Cannot save the family name: ' + nameErr.message); return }
+        }
+      } else {
+        const { error } = await supabase.from(r.table).update(fields).eq('id', r.id)
+        if (error) { setEditError('Cannot save: ' + error.message); return }
+      }
       // The owner email lives in shop_owner_emails, not on the shop
       // row — saved through its own RPC (owner-only). A failure
       // here leaves the pass saved and says so.
       let emailNote = ''
-      if (SHOP_TABLES.includes(r.table)) {
+      if (SHOP_TABLES.includes(r.table) || isBundleRow(r)) {
         const { error: emailErr } = await supabase.rpc('set_shop_owner_email', { p_owner_type: r.ownerType, p_owner_key: r.ownerKey, p_email: edit.ownerEmail || '' })
         if (emailErr) emailNote = ` The owner email was not saved (${emailErr.message}).`
       }
@@ -636,10 +696,19 @@ export default function AdminAllPasses() {
     setSavingExtra(r.key)
     setExtraErrors(prev => ({ ...prev, [r.key]: '' }))
     try {
-      const { error } = await supabase.from(r.table).update({ paid_extra_kids: n }).eq('id', r.id)
-      if (error) { setExtraErrors(prev => ({ ...prev, [r.key]: 'Cannot save: ' + error.message })); return }
+      // A bundle-family row writes through set_kids_bundle_paid_extra,
+      // which mirrors the new limit to all 9 subject schools in one
+      // transaction — a direct update here would leave the schools
+      // behind. A subject row keeps its own direct update.
+      if (isBundleRow(r)) {
+        const { error } = await supabase.rpc('set_kids_bundle_paid_extra', { p_slug: r.ownerKey, p_paid_extra_kids: n })
+        if (error) { setExtraErrors(prev => ({ ...prev, [r.key]: 'Cannot save: ' + error.message })); return }
+      } else {
+        const { error } = await supabase.from(r.table).update({ paid_extra_kids: n }).eq('id', r.id)
+        if (error) { setExtraErrors(prev => ({ ...prev, [r.key]: 'Cannot save: ' + error.message })); return }
+      }
       setExtraEdits(prev => { const next = { ...prev }; delete next[r.key]; return next })
-      setStatus(`✓ Saved — ${r.customer} now allows ${n} extra kid${n === 1 ? '' : 's'} (limit ${3 + n}).`)
+      setStatus(`✓ Saved — ${r.customer} now allows ${n} extra kid${n === 1 ? '' : 's'} (limit ${3 + n})${isBundleRow(r) ? ' in all 9 subjects' : ''}.`)
       await load(true)
     } catch (err) {
       setExtraErrors(prev => ({ ...prev, [r.key]: 'Cannot save: ' + err.message }))
@@ -834,7 +903,7 @@ export default function AdminAllPasses() {
 .allpasses-table td { padding: 4px 8px; vertical-align: top; }`}</style>
       <div className="hero-card">
         <h2>🔑 All Passes {total > 0 && `(${total})`}</h2>
-        <p>Every login you have handed out — the link, the username, the password, who uses it, and your note. Grouped by area — tap the ▾ beside a group name to collapse just that group, or Collapse all at the top; use the search to find one fast. Add, edit, delete and approve passes right here — no need to open their own tables. The owner email on a shop row is the email that can recover those logins on the Pass Recovery page — set it when you add a pass, or edit the row (blank clears it). Live clean links are listed under Clean Links below (view and delete only — add one from Admin → Clean Link Orders). For Yently Kids schools, the Kids column shows the live student count and the kid limit (3 included + paid extras) — change the number and Save to set the limit.</p>
+        <p>Every login you have handed out — the link, the username, the password, who uses it, and your note. Grouped by area — tap the ▾ beside a group name to collapse just that group, or Collapse all at the top; use the search to find one fast. Add, edit, delete and approve passes right here — no need to open their own tables. The owner email on a shop row is the email that can recover those logins on the Pass Recovery page — set it when you add a pass, or edit the row (blank clears it). Live clean links are listed under Clean Links below (view and delete only — add one from Admin → Clean Link Orders). For Yently Kids schools, the Kids column shows the live student count and the kid limit (3 included + paid extras) — change the number and Save to set the limit. Each bundle family also has one row at the top of the group — its family login opens all 9 subjects, and its Kids number sets the limit for all 9 schools at once.</p>
       </div>
       <div className="form-card">
         <input placeholder="Search link, username, customer, note..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -961,21 +1030,30 @@ export default function AdminAllPasses() {
                       return (
                         <Fragment key={r.key}>
                         <tr>
-                          <td><a href={r.link} target="_blank" rel="noreferrer">{r.linkText}</a><br /><span className="hint">{r.kind}</span></td>
+                          <td>
+                            <a href={r.link} target="_blank" rel="noreferrer">{r.linkText}</a><br /><span className="hint">{r.kind}</span>
+                            {isBundleRow(r) && (
+                              <><br /><span className="hint">Subjects:{' '}
+                                {Object.entries(KIDS_SUBJECTS).map(([key, s], i) => (
+                                  <span key={key}>{i > 0 ? ' · ' : ''}<a href={'https://yently.com/' + s.folder + '?s=' + r.ownerKey} target="_blank" rel="noreferrer">{s.label}</a></span>
+                                ))}
+                              </span></>
+                            )}
+                          </td>
                           <td>{editing ? <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.user} onChange={e => setEdit({ ...edit, user: e.target.value })} /> : r.user}</td>
                           <td>
                             {editing ? (
                               <>
                                 <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.pass} onChange={e => setEdit({ ...edit, pass: e.target.value })} />
-                                {isShop(r) && <><br /><input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} placeholder={r.group === 'kids' ? 'Teacher password' : 'Team password'} value={edit.epass} onChange={e => setEdit({ ...edit, epass: e.target.value })} /></>}
+                                {isShopOrBundleRow(r) && <><br /><input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} placeholder={r.group === 'kids' ? 'Teacher password' : 'Team password'} value={edit.epass} onChange={e => setEdit({ ...edit, epass: e.target.value })} /></>}
                               </>
                             ) : (
                               <>{r.pass}{r.passExtra && <><br /><span className="hint">{r.passExtra}</span></>}</>
                             )}
                           </td>
                           <td>
-                            {editing && isShop(r) ? <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.customer} onChange={e => setEdit({ ...edit, customer: e.target.value })} /> : r.customer}
-                            {isShop(r) && (
+                            {editing && isShopOrBundleRow(r) ? <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.customer} onChange={e => setEdit({ ...edit, customer: e.target.value })} /> : r.customer}
+                            {isShopOrBundleRow(r) && (
                               editing ? (
                                 <><br /><input type="email" style={{ width: '100%', padding: '6px 8px', fontSize: 13.5, marginTop: 4 }} placeholder="Owner email (for pass recovery)" value={edit.ownerEmail} onChange={e => setEdit({ ...edit, ownerEmail: e.target.value })} /></>
                               ) : (
@@ -998,7 +1076,10 @@ export default function AdminAllPasses() {
                               )}
                             </td>
                           )}
-                          <td>{editing ? <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.note} onChange={e => setEdit({ ...edit, note: e.target.value })} /> : (r.note || '—')}</td>
+                          {/* The bundle account has no note column, so a
+                              family row never gets a note input — its note
+                              cell always shows '—'. */}
+                          <td>{editing && !isBundleRow(r) ? <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.note} onChange={e => setEdit({ ...edit, note: e.target.value })} /> : (r.note || '—')}</td>
                           <td>
                             {editing ? (
                               <>
@@ -1009,7 +1090,12 @@ export default function AdminAllPasses() {
                             ) : (
                               <>
                                 {r.table !== 'clean_links' && (<><button type="button" className="btn-mini" onClick={() => startEdit(r)}>✏️ Edit</button>{' '}</>)}
-                                <button type="button" className="btn-mini" onClick={() => { setConfirmDelete(r); setDeleteError('') }}>🗑 Delete</button>
+                                {/* No Delete on a bundle-family row: removing
+                                    a family means its bundle account + 9
+                                    subject schools + owner email + clean
+                                    links, which needs a cascade-delete RPC
+                                    (follow-up, not in Phase 6). */}
+                                {!isBundleRow(r) && <button type="button" className="btn-mini" onClick={() => { setConfirmDelete(r); setDeleteError('') }}>🗑 Delete</button>}
                                 {isShop(r) && (
                                   r.draftStatus === 'pending'
                                     ? <>{' '}<button type="button" className="btn-mini" onClick={() => toggleDraftView(r)}>{viewing ? 'Hide' : 'View'}</button>{' '}<button type="button" className="btn-mini" onClick={() => approveRow(r)} disabled={approving === r.key}>Approve draft</button></>

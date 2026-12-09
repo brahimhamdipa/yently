@@ -8,8 +8,17 @@ import ReplyEmailModal from './ReplyEmailModal'
 // plan — its price shows with no "/month" (or "/mo") anywhere on this
 // page. Order rows store the plan NAME, so match on the name, not the
 // key.
+// The Kids Bundle is the other exception: a yearly bundle order is a
+// yearly price, so it shows "/year" (a monthly one shows "/month").
+// The term rides on the order row itself (kids_bundle_order has a
+// term column) — unlike Systems Orders, no extra fetch is needed.
 const CAR_ONETIME_PLAN_NAME = 'One-time car listing'
-const priceSuffix = (r) => (r && r.plan === CAR_ONETIME_PLAN_NAME ? '' : '/month')
+const priceSuffix = (r) => {
+  if (!r) return '/month'
+  if (r.plan === CAR_ONETIME_PLAN_NAME) return ''
+  if (r.table === 'kids_bundle_order' && r.term === 'yearly') return '/year'
+  return '/month'
+}
 
 // All Orders: every order the Business cart ever wrote, in one place —
 // one row per plan ordered, newest first. Edit and delete live here:
@@ -18,7 +27,7 @@ const priceSuffix = (r) => (r && r.plan === CAR_ONETIME_PLAN_NAME ? '' : '/month
 // row's own order table by id, and the table, summary and totals
 // update from local state, no reload.
 //
-// There are 26 order tables, one per plan, all written by the same
+// There are 27 order tables, one per plan, all written by the same
 // cart (placeBusinessOrder). Every table has the same standard
 // columns — customer_name, customer_email, customer_phone, plan,
 // price (numeric, the plan's monthly LIST price), note, created_at —
@@ -44,6 +53,12 @@ const priceSuffix = (r) => (r && r.plan === CAR_ONETIME_PLAN_NAME ? '' : '/month
 //     for the 3 included kids only). It is shown in the table and in
 //     the expanded details; it is never edited here — the school's
 //     limit is set from All Passes, where the paid extras live.
+//   - kids_bundle_order also has extra_kids AND term ('monthly' |
+//     'yearly'). A yearly bundle order's price is the YEARLY price
+//     ($50, +$10 per extra kid), not a monthly price — the summary
+//     counts it at its order price and the footnote below says so.
+//     Its price shows with "/year" (see priceSuffix); the term
+//     itself is never edited here.
 //
 // fetchAll caps at 500 rows per table. The summary shows a per-plan
 // count, so a table that hit the cap is visible as "500+".
@@ -73,7 +88,9 @@ const PLANS = [
   { table: 'direct_upload_order', label: 'Direct Upload', group: 'addons', price: 5 },
   { table: 'reports_order', label: 'Reports', group: 'addons', price: 5 },
   { table: 'branding_order', label: 'Remove Branding', group: 'addons', price: 5 },
-  // Yently Kids (9)
+  // Yently Kids (9 + the bundle — the 9 per-subject rows are historic;
+  // new Kids orders land in kids_bundle_order, one row per family)
+  { table: 'kids_bundle_order', label: 'Yently Kids Bundle', group: 'kids', price: 5 },
   { table: 'kids_math_order', label: 'Kids Math', group: 'kids', price: 5 },
   { table: 'kids_english_order', label: 'Kids English', group: 'kids', price: 5 },
   { table: 'kids_arabic_order', label: 'Kids Arabic', group: 'kids', price: 5 },
@@ -212,6 +229,9 @@ export default function AdminAllOrders() {
           // Kids extras only; null on every other table (and on a
           // Kids row from before the extra_kids column existed).
           extra_kids: r.extra_kids ?? null,
+          // Kids Bundle term only ('monthly' | 'yearly'); null on
+          // every other table.
+          term: r.term ?? null,
         })
       }
     })
@@ -249,7 +269,8 @@ export default function AdminAllOrders() {
   // Save writes the edited fields back to the row's OWN order table,
   // by id — the table name comes from the row itself (r.table), never
   // from a label or dropdown, so an edit can never land in the wrong
-  // plan's table. The plan text and the order date are never edited.
+  // plan's table. The plan text, the Kids Bundle term and the order
+  // date are never edited.
   // Clean Link extras are only sent for clean_link_order rows; every
   // other table has no such columns. Status is deliberately NOT here:
   // a Clean Link's status is flipped by the activate_clean_link RPC
@@ -319,6 +340,10 @@ export default function AdminAllOrders() {
   // Extra Students page writes its note as 'Extra students for
   // school "<slug>" ...'), so the thank-you names that purchase
   // instead of the subject itself.
+  // A bundle order row stores the plan NAME ('Yently Kids Bundle'),
+  // but the modal matches plan KEYS — pass the bundle key so the
+  // thank-you names the bundle and quotes its price line, instead of
+  // falling back to "$70/month" for a yearly order.
   const orderToReplyRow = (r) => ({
     name: r.customer_name,
     email: r.customer_email,
@@ -326,7 +351,7 @@ export default function AdminAllOrders() {
     source: `${r.label} order`,
     table: r.table,
     summary: `${r.label} — ${money(r.price)}${priceSuffix(r)}${r.note ? ` — ${truncate(r.note, 60)}` : ''}`,
-    planKey: r.plan || '',
+    planKey: r.table === 'kids_bundle_order' ? 'kids-bundle' : (r.plan || ''),
     planPrice: r.price,
     serviceLabel: r.label,
     isExtraStudents: (r.note || '').startsWith('Extra students for school'),
@@ -422,7 +447,7 @@ export default function AdminAllOrders() {
     <div>
       <div className="hero-card">
         <h2>🧾 All Orders {totalOrders > 0 && `(${totalOrders})`}</h2>
-        <p>Every plan order from the Business cart, in one place — one row per plan ordered, newest first. Tap a row for the full details. Edit, email or delete any order from its row: Edit opens a form in the row's details, Email opens a ready-to-send thank-you or your-page-is-ready draft, Delete asks first. Prices are the plan's monthly list price, so the monthly value of a plan is simply its orders added up.</p>
+        <p>Every plan order from the Business cart, in one place — one row per plan ordered, newest first. Tap a row for the full details. Edit, email or delete any order from its row: Edit opens a form in the row's details, Email opens a ready-to-send thank-you or your-page-is-ready draft, Delete asks first. Prices are the plan's monthly list price, so the monthly value of a plan is simply its orders added up. The Kids Bundle is the exception — a yearly bundle order counts at its yearly price ($50/year, +$10/year per extra kid).</p>
       </div>
 
       {status && <p>{status}</p>}
@@ -475,8 +500,8 @@ export default function AdminAllOrders() {
           </tbody>
         </table>
       </div>
-      <p className="hint">Totals are list prices — bundle discounts are not stored on order rows, so a customer who ordered several plans at a discount still shows here at full list price. Counts are capped at 500 rows per table, so “500+” means that plan may have more orders than shown.</p>
-      <p className="hint">All plans together: {totalOrders} orders, {money(totalValue)} a month at list prices.</p>
+      <p className="hint">Totals are list prices — bundle discounts are not stored on order rows, so a customer who ordered several plans at a discount still shows here at full list price. Counts are capped at 500 rows per table, so “500+” means that plan may have more orders than shown. Yently Kids Bundle yearly orders are counted at their yearly price ($50/year, +$10/year per extra kid), not as a monthly price.</p>
+      <p className="hint">All plans together: {totalOrders} orders, {money(totalValue)} a month at list prices (yearly Kids Bundle orders counted at their yearly price, not monthly).</p>
 
       <div className="form-card">
         <input placeholder="Search name, email, phone, plan, note, clean link..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -517,7 +542,7 @@ export default function AdminAllOrders() {
         </div>
       </div>
 
-      <p><b>{filtered.length} order{filtered.length === 1 ? '' : 's'}</b> · <b>{money(filteredTotal)}</b> a month at list prices</p>
+      <p><b>{filtered.length} order{filtered.length === 1 ? '' : 's'}</b> · <b>{money(filteredTotal)}</b> a month at list prices (yearly Kids Bundle orders at their yearly price)</p>
       {filtered.length === 0 && <p className="hint">{totalOrders === 0 ? 'No orders yet — nothing has been ordered through the Business cart.' : 'No orders match these filters.'}</p>}
       {filtered.length > 0 && (
         <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
@@ -538,7 +563,10 @@ export default function AdminAllOrders() {
                       <td>{r.customer_name || '—'}</td>
                       <td>{r.customer_email || '—'}</td>
                       <td>{r.customer_phone || '—'}</td>
-                      <td>{money(r.price)}</td>
+                      {/* The table shows bare monthly prices everywhere;
+                          a yearly bundle row carries its /year so $70 is
+                          never read as $70/month. */}
+                      <td>{money(r.price)}{r.table === 'kids_bundle_order' ? priceSuffix(r) : ''}</td>
                       {/* Extra kids only means something on Kids orders
                           — every other order table has no extra_kids
                           column, so those rows show '—'. A Kids order
@@ -569,7 +597,7 @@ export default function AdminAllOrders() {
                               </div>
                               <div className="row">
                                 <input placeholder="Customer phone" value={edit.customer_phone} onChange={e => setEdit({ ...edit, customer_phone: e.target.value })} aria-label="Customer phone" />
-                                <input placeholder="Price ($/month)" type="number" min="0" step="1" value={edit.price} onChange={e => setEdit({ ...edit, price: e.target.value })} aria-label="Price" />
+                                <input placeholder={r.table === 'kids_bundle_order' && r.term === 'yearly' ? 'Price ($/year)' : 'Price ($/month)'} type="number" min="0" step="1" value={edit.price} onChange={e => setEdit({ ...edit, price: e.target.value })} aria-label="Price" />
                               </div>
                               <input placeholder="Note" value={edit.note} onChange={e => setEdit({ ...edit, note: e.target.value })} aria-label="Note" />
                               {r.table === 'clean_link_order' && (
@@ -602,6 +630,7 @@ export default function AdminAllOrders() {
                                   supposed to vary with extra_kids. */}
                               <p><b>Plan ordered:</b> {r.plan || r.label} · <b>Price:</b> {money(r.price)}{priceSuffix(r)} (list price){r.group !== 'kids' && listPrice !== undefined && r.price !== listPrice && <> — the plan's list price is {money(listPrice)}{priceSuffix(r)}, so this order's price was changed</>}</p>
                               {r.group === 'kids' && <p><b>Extra kids:</b> {Number(r.extra_kids) > 0 ? `+${Number(r.extra_kids)} — the school's kid limit is ${3 + Number(r.extra_kids)} (3 included + ${Number(r.extra_kids)} paid extra)` : '0 — the 3 included kids only'}</p>}
+                              {r.table === 'kids_bundle_order' && <p><b>Term:</b> {r.term === 'yearly' ? 'Yearly' : 'Monthly'}</p>}
                               <p><b>Customer:</b> {r.customer_name || '—'}{r.customer_email ? ` · ${r.customer_email}` : ''}{r.customer_phone ? ` · ${r.customer_phone}` : ''}</p>
                               <p><b>Note:</b> {r.note || '—'}</p>
                               <p><b>Order #{r.id}</b> · {r.label}</p>

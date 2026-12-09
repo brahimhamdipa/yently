@@ -5,13 +5,14 @@ import { supabase } from '../../lib/supabaseClient'
 //
 // Every demo shop / school on the site shares ONE login set: a setup
 // username, a setup password, and an employee (business systems) /
-// teacher (Yently Kids) password. All 21 demo rows — one per system,
-// slug LIKE 'demo-%' — currently use demo / demo / demo, and the
-// demo pages hand those values out to visitors trying the systems.
+// teacher (Yently Kids) password. All 22 demo rows — one per system
+// plus the Kids Bundle family, slug LIKE 'demo-%' — currently use
+// demo / demo / demo, and the demo pages hand those values out to
+// visitors trying the systems.
 //
 // This page changes that shared set in one place. Enter the three
 // new values and tap submit: the demo_passwords_set RPC updates
-// every demo row in all 21 tables in a single transaction, and
+// every demo row in all 22 tables in a single transaction, and
 // nothing else is touched — no real (non-demo) shop or school, no
 // other table, no Kids student PINs. The RPC itself checks the
 // signed-in admin email, so only the admin account can run it.
@@ -22,12 +23,15 @@ import { supabase } from '../../lib/supabaseClient'
 // differing rows (table + slug + which field differs) so the drift
 // is visible before the next update puts them all back in line.
 
-// The 21 shop / school tables. All share the same columns:
+// The 22 shop / school / family tables. All share the same columns:
 // slug, u (setup username), p (setup password), epass
 // (employee / teacher password). Diner's demo slug is
 // 'demo-restaurant' and rentals' is 'demo-rental' — the
 // slug LIKE 'demo-%' filter covers every demo row without
 // enumerating slugs, so no trap here.
+// The Kids Bundle family (kids_bundle_accounts) reads like the rest:
+// its demo row is slug 'demo-kids'. The RPC must cover it too, or
+// the family login desyncs from its 9 schools on the next update.
 const DEMO_TABLES = [
   { table: 'diner_restaurants', label: 'Diner' },
   { table: 'barbershop_shops', label: 'Barbers' },
@@ -50,6 +54,7 @@ const DEMO_TABLES = [
   { table: 'kids_reading_shops', label: 'Kids Reading' },
   { table: 'kids_science_shops', label: 'Kids Science' },
   { table: 'kids_spanish_shops', label: 'Kids Spanish' },
+  { table: 'kids_bundle_accounts', label: 'Kids Bundle' },
 ]
 
 // The value every row agrees on, or null when rows disagree.
@@ -155,7 +160,7 @@ export default function AdminDemoPasswords() {
       const counts = data || []
       const total = counts.reduce((sum, r) => sum + (r.n || 0), 0)
       const zeroTables = counts.filter(r => (r.n || 0) === 0).map(r => r.t)
-      setStatus(`✓ Updated ${total} demo row${total === 1 ? '' : 's'} across 21 tables.` +
+      setStatus(`✓ Updated ${total} demo row${total === 1 ? '' : 's'} across ${counts.length} tables.` +
         (zeroTables.length > 0 ? ` No demo row found in: ${zeroTables.join(', ')}.` : ''))
       await loadDemoRows()
     } catch (err) {
@@ -170,7 +175,7 @@ export default function AdminDemoPasswords() {
     <div>
       <div className="hero-card">
         <h2>🔑 Demo Passwords</h2>
-        <p>Every demo shop and school on the site shares one login set: a setup username, a setup password, and an employee / teacher password. Change the three values below and tap submit — every demo row in all 21 tables is updated at once. Only demo rows (slug starting with demo-) change; real shops and schools are never touched.</p>
+        <p>Every demo shop and school on the site shares one login set: a setup username, a setup password, and an employee / teacher password. Change the three values below and tap submit — every demo row in all 22 tables is updated at once. Only demo rows (slug starting with demo-) change; real shops and schools are never touched.</p>
       </div>
 
       {status && <p className="status">{status}</p>}
@@ -180,7 +185,7 @@ export default function AdminDemoPasswords() {
 
       {rows !== null && (
         <div>
-          <p className="hint">{rows.length} demo row{rows.length === 1 ? '' : 's'} found across the 21 systems.</p>
+          <p className="hint">{rows.length} demo row{rows.length === 1 ? '' : 's'} found across the 22 tables.</p>
 
           {varies && (
             <div>
@@ -228,7 +233,7 @@ export default function AdminDemoPasswords() {
               </label>
             </div>
             <button type="submit" disabled={saving}>{saving ? 'Updating...' : 'Update all demo passwords'}</button>
-            <p className="hint">This updates every demo row in all 21 tables at once — the demo restaurant, barber, POS, dealer, employee, bodyshop, houses, doctor, holiday, car rental, laundry, gym, and the 9 Yently Kids subjects. Real shops and schools keep their own logins.</p>
+            <p className="hint">This updates every demo row in all 22 tables at once — the demo restaurant, barber, POS, dealer, employee, bodyshop, houses, doctor, holiday, car rental, laundry, gym, the 9 Yently Kids subjects, and the Kids Bundle family. Real shops and schools keep their own logins.</p>
           </form>
 
           <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
