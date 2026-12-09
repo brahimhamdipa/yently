@@ -29,7 +29,7 @@ import ProviderFormPage from './components/ProviderFormPage'
 import ChatWidget from './components/ChatWidget'
 import AdminPage from './components/AdminPage'
 import { CartProvider } from './lib/CartContext'
-import { BusinessCartProvider, BUSINESS_PLANS, useBusinessCart, isKidsExtraPlanKey, CLEAN_PLAN_KEY, CLEAN_GOLDEN_PLAN_KEY, CLEAN_DOMAIN_PLAN_KEY, DIRECT_PLAN_KEY, REPORTS_PLAN_KEY, BRANDING_PLAN_KEY, TV_PLAN_KEY, CHAT_PLAN_KEY, ADDON_SYSTEMS, REPORTS_SYSTEMS, BRANDING_SYSTEMS } from './lib/BusinessCartContext'
+import { BusinessCartProvider, BUSINESS_PLANS, useBusinessCart, CLEAN_PLAN_KEY, CLEAN_GOLDEN_PLAN_KEY, CLEAN_DOMAIN_PLAN_KEY, DIRECT_PLAN_KEY, REPORTS_PLAN_KEY, BRANDING_PLAN_KEY, TV_PLAN_KEY, CHAT_PLAN_KEY, ADDON_SYSTEMS, REPORTS_SYSTEMS, BRANDING_SYSTEMS } from './lib/BusinessCartContext'
 import BarbersPage from './components/BarbersPage'
 import SimpleBarbershopPage from './components/SimpleBarbershopPage'
 import RestaurantsPage from './components/RestaurantsPage'
@@ -49,7 +49,6 @@ import CleanLinkPage from './components/CleanLinkPage'
 import DirectUploadPage from './components/DirectUploadPage'
 import ReportsPage from './components/ReportsPage'
 import BrandingPage from './components/BrandingPage'
-import ExtraStudentsPage from './components/ExtraStudentsPage'
 import CarSellerSoonPage from './components/CarSellerSoonPage'
 import ShopSellerFormPage from './components/ShopSellerFormPage'
 import ShopSellerSoonPage from './components/ShopSellerSoonPage'
@@ -79,10 +78,10 @@ import './index.css'
 // opens that ad page, adds the plan to the customer's cart and opens
 // My Cart. ?system=flight-pay opens the Pay Flight page (no money is
 // taken there — the customer enters the agreed amount and we send the
-// secure payment link). Extra Students links from a school's Setup
-// page carry ?slug= too (/?add=kids-extra-<subject>&slug=<school>),
-// so the cart line knows which school the places are for. Unknown
-// values fall back to the Systems hub.
+// secure payment link). Extra Students links (?add=kids-extra-…)
+// retired with Phase 8 — the links in the subject apps now point at
+// the Kids hub bundle flow instead. Unknown values fall back to the
+// Systems hub.
 // The root path carries the query, so the middleware clean-link
 // matcher (/:slug) never touches it.
 const DEEP_LINK_SYSTEMS = new Set([
@@ -101,12 +100,9 @@ const DEEP_LINK_SYSTEMS = new Set([
 // block (business tabs and Kids tabs have separate providers).
 // Adding a plan already in the cart is a no-op, and the query is
 // cleared after it is read so a later visit to the same tab never
-// re-runs it. Extra Students deep links carry ?slug= as well
-// (/?add=kids-extra-<subject>&slug=<school>, built by a school's
-// Setup page): the slug rides into the cart line so checkout knows
-// which school the places are for. A new extra line starts at 1
-// place; one already in the cart keeps the larger count and takes
-// the new slug (see addPlan in BusinessCartContext).
+// re-runs it. Extra Students deep links (?add=kids-extra-…&slug=…)
+// retired with Phase 8 — a stale one now finds no plan in
+// BUSINESS_PLANS and adds nothing.
 // A Clean Link add-on from a shop's Setup page (?add=clean:website
 // &shop=<system-key>&slug=<SLUG>&addon=1) carries the system + slug
 // on the cart line itself (isAddon): it is an add-on to the payment
@@ -145,8 +141,7 @@ function DeepLinkCartAdder({ go }) {
     const key = params.get('add')
     if (!key || !BUSINESS_PLANS[key]) return
     done.current = true
-    if (isKidsExtraPlanKey(key)) addPlan(key, 1, params.get('slug') || '')
-    else if (key === CLEAN_PLAN_KEY && params.get('addon') === '1') {
+    if (key === CLEAN_PLAN_KEY && params.get('addon') === '1') {
       const shop = params.get('shop') || ''
       const slug = params.get('slug') || ''
       if (ADDON_SYSTEMS.has(shop) && slug) addPlan(key, 0, '', { isAddon: true, cleanSystem: shop, cleanShopSlug: slug, cleanSlug: slug })
@@ -214,7 +209,6 @@ export default function App() {
     if (path === '/track') return 'track'
     if (path === '/demo-live-chat' || path === '/demo-chat') return 'demo-live-chat'
     if (path === '/direct-upload') return 'direct-upload'
-    if (path === '/extra-students') return 'extra-students'
     if (path === '/pass-recovery') return 'pass-recovery'
     if (path === '/agreement') return 'agreement'
     if (path === '/faq') return 'faq'
@@ -227,7 +221,7 @@ export default function App() {
   })
   const [formSlug, setFormSlug] = useState(() => {
     const path = window.location.pathname.replace(/\/$/, '')
-    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/extra-students' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/faq' && path !== '/shop' && path !== '/cars') return decodeURIComponent(path.slice(1))
+    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/faq' && path !== '/shop' && path !== '/cars') return decodeURIComponent(path.slice(1))
     return null
   })
   const [providerId, setProviderId] = useState(null)
@@ -283,25 +277,23 @@ export default function App() {
     const onTrack = path === '/track'
     const onDemo = path === '/demo-live-chat' || path === '/demo-chat'
     const onDirect = path === '/direct-upload'
-    const onExtra = path === '/extra-students'
     const onPass = path === '/pass-recovery'
     const onAgreement = path === '/agreement'
     const onFaq = path === '/faq'
     const onShop = path === '/shop'
     const onCars = path === '/cars'
-    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onExtra && !onPass && !onAgreement && !onFaq && !onShop && !onCars
+    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onPass && !onAgreement && !onFaq && !onShop && !onCars
     if (t === 'admin' && !onAdmin) window.history.replaceState(null, '', '/admin')
     else if (t === 'track' && !onTrack) window.history.replaceState(null, '', '/track')
     else if (t === 'demo-live-chat' && !onDemo) window.history.replaceState(null, '', '/demo-live-chat')
     else if (t === 'direct-upload' && !onDirect) window.history.replaceState(null, '', '/direct-upload')
-    else if (t === 'extra-students' && !onExtra) window.history.replaceState(null, '', '/extra-students')
     else if (t === 'pass-recovery' && !onPass) window.history.replaceState(null, '', '/pass-recovery')
     else if (t === 'agreement' && !onAgreement) window.history.replaceState(null, '', '/agreement')
     else if (t === 'faq' && !onFaq) window.history.replaceState(null, '', '/faq')
     else if (t === 'shop-seller' && !onShop) window.history.replaceState(null, '', '/shop')
     else if (t === 'car-seller' && !onCars) window.history.replaceState(null, '', '/cars')
     else if (t === 'provider-form' && param && !onForm) window.history.replaceState(null, '', '/' + param)
-    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'extra-students' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'faq' && t !== 'shop-seller' && t !== 'car-seller' && (onAdmin || onTrack || onForm || onDemo || onDirect || onExtra || onPass || onAgreement || onFaq || onShop || onCars)) window.history.replaceState(null, '', '/')
+    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'faq' && t !== 'shop-seller' && t !== 'car-seller' && (onAdmin || onTrack || onForm || onDemo || onDirect || onPass || onAgreement || onFaq || onShop || onCars)) window.history.replaceState(null, '', '/')
   }
   // Back to the page the customer actually came from (or nowhere on a
   // fresh load, in which case pages hide their back link).
@@ -467,11 +459,6 @@ export default function App() {
             {tab === 'kids-geography' && sysPage('kids-geography', <KidsGeographyPage go={go} />)}
             {tab === 'kids-coding' && sysPage('kids-coding', <KidsCodingPage go={go} />)}
             {tab === 'kids-reading' && sysPage('kids-reading', <KidsReadingPage go={go} />)}
-          </BusinessCartProvider>
-        )}
-        {tab === 'extra-students' && (
-          <BusinessCartProvider>
-            <ExtraStudentsPage go={go} />
           </BusinessCartProvider>
         )}
         {tab === 'clothes' && <ClothesPage />}
