@@ -312,15 +312,16 @@ export default function AdminSystemsOrders() {
         <CancelOrderForm
           key={'cancel-' + cancelRow.code}
           title={`Cancel order ${cancelRow.code}?`}
-          // A bundle order cancels status-only for now: the /kids home
-          // page does not read cancelled_services for 'kids-bundle'
-          // yet (Phase 8 owns that gate), so pre-filling the gate
-          // would claim "The service page is offline" when it is not.
-          // The admin can still type a system by hand — without a
-          // slug the gate is skipped either way.
-          initialSystem={cancelRow.order_table === 'kids_bundle_order' ? '' : systemForOrderTable(cancelRow.order_table)}
-          initialSlug={cancelRow.order_table === 'kids_bundle_order' ? '' : (cancelRow.shop_slug || '')}
-          showSlug={cancelRow.order_table === 'kids_bundle_order' ? false : isGateableOrderTable(cancelRow.order_table)}
+          // A bundle order prefills the gate like every other
+          // system now: middleware.js covers /kids (Phase 8 — it
+          // checks system 'kids-bundle' for the home page and for
+          // every subject). The slug field comes up blank for a
+          // bundle order (the tracking row carries no shop slug) —
+          // the admin types the family slug, the one that was
+          // provisioned in All Passes.
+          initialSystem={systemForOrderTable(cancelRow.order_table)}
+          initialSlug={cancelRow.shop_slug || ''}
+          showSlug={isGateableOrderTable(cancelRow.order_table)}
           submitLabel="Cancel order"
           noteLabel="Reason"
           onSubmit={doCancelOrder}

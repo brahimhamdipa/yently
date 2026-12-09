@@ -99,12 +99,12 @@ const KIDS_SHOP_TABLES = ['kids_math_shops', 'kids_english_shops', 'kids_arabic_
 // in this group.
 
 // A bundle-family row (kids_bundle_accounts): one row per family in
-// the Kids group. It is NOT a shop row — no draft, no approve, no
-// delete here (removing a family means its bundle account + 9
-// subject schools + owner email + clean links, which needs a
-// cascade-delete RPC — follow-up, not in Phase 6) — but it shares
-// the shop rows' edit inputs (family name, owner email, teacher
-// password) and its Kids number writes through the bundle RPCs.
+// the Kids group. It is NOT a shop row — no draft, no approve — but
+// it shares the shop rows' edit inputs (family name, owner email,
+// teacher password) and its Kids number writes through the bundle
+// RPCs. Delete goes through the cascade RPC
+// delete_kids_bundle_account (Phase 8): bundle account + 9 subject
+// schools + owner email + clean links + switches, in one call.
 const isBundleRow = (r) => r && r.table === 'kids_bundle_accounts'
 const isShopOrBundleRow = (r) => SHOP_TABLES.includes(r.table) || isBundleRow(r)
 
@@ -222,6 +222,7 @@ const CREATE_SYSTEMS = [
   { value: 'rentals_shops', group: 'Car Rental', label: 'Car rental' },
   { value: 'laundry_shops', group: 'Laundry', label: 'Laundry' },
   { value: 'gym_shops', group: 'Gym', label: 'Gym' },
+  { value: 'kids_bundle_accounts', group: 'Yently Kids', label: 'Kids Bundle family (all 9 subjects)' },
   { value: 'kids_math_shops', group: 'Yently Kids', label: 'Kids Math school' },
   { value: 'kids_english_shops', group: 'Yently Kids', label: 'Kids English school' },
   { value: 'kids_arabic_shops', group: 'Yently Kids', label: 'Kids Arabic school' },
@@ -244,6 +245,7 @@ const slugify = (s) => (s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-'
 const FOLDER_RULE = /^[a-z0-9][a-z0-9-]*$/
 
 const blankCreate = (system) => {
+  if (system === 'kids_bundle_accounts') return { slug: '', name: '', u: '', p: '', epass: '', students: '', paidExtra: '', ownerEmail: '' }
   if (system === 'providersForm') return { provider_id: '', f: '', u: '', p: '', comment: '' }
   if (system === 'fPasses') return { employee_id: '', formName: '', u: '', p: '', note: '', chat: true }
   if (system === 'barber_intake_forms') return { f: '', u: '', p: '', note: '' }
@@ -611,6 +613,21 @@ export default function AdminAllPasses() {
         if (checkErr) { setDeleteError(`Cannot delete: the folder "${r.folder}" could not be checked (${checkErr.message}) — the form was NOT deleted. Try again.`); return }
         if (left && left.length > 0) { setDeleteError(`Cannot delete: the pictures in "${r.folder}" could not be deleted — the form was NOT deleted. Try again.`); return }
       }
+      if (isBundleRow(r)) {
+        // A bundle family is ten rows plus its links and switches —
+        // the cascade RPC removes them all in one call (it refuses
+        // demo-kids, so the demo family can never be deleted from
+        // here). Its orders stay in Systems Orders / All Orders as
+        // history, like a deleted shop's orders.
+        const { data: bundleRes, error: bundleErr } = await supabase.rpc('delete_kids_bundle_account', { p_slug: r.ownerKey })
+        if (bundleErr) { setDeleteError('Cannot delete: ' + bundleErr.message); return }
+        const n = bundleRes && typeof bundleRes.subjects_deleted === 'number' ? bundleRes.subjects_deleted : 9
+        setStatus(`✓ Deleted "${deleteLabel(r)}" — the family and ${n} of its 9 schools are gone, with their links and switches.`)
+        setConfirmDelete(null)
+        if (editingKey === r.key) setEditingKey(null)
+        await load(true)
+        return
+      }
       const { error } = await supabase.from(r.table).delete().eq('id', r.id)
       if (error) { setDeleteError('Cannot delete: ' + error.message); return }
       // A deleted shop must not leave its owner email behind for a
@@ -736,7 +753,38 @@ export default function AdminAllPasses() {
       const c = create
       let trialNote = ''
       let seedNote = ''
-      if (SHOP_TABLES.includes(system)) {
+      if (system === 'kids_bundle_accounts') {
+        // A bundle family: one RPC creates the family and seeds its
+        // 9 subject schools from the demos (students, PINs and scores
+        // stripped), and sets the owner email as owner_type
+        // 'kids-bundle'. The RPC refuses a slug already taken in
+        // ANY of the 9 subject tables or the bundle table, and
+        // refuses more than 3 students — so the form checks both
+        // first and says so plainly. The RPC always starts the
+        // family at 0 paid extra places, so a family that bought
+        // extras gets them switched on right after (see below).
+        const slug = slugify(c.slug)
+        if (!slug) { setCreateError('The slug has to contain a letter or number.'); return }
+        if (slug === 'admin') { setCreateError('"admin" is reserved — pick another slug.'); return }
+        if (!c.name?.trim() || !c.u?.trim() || !c.p) { setCreateError('Name, username and password are all required.'); return }
+        if (!c.ownerEmail?.trim()) { setCreateError('Owner email is required — it is the email that can recover this family login.'); return }
+        const students = String(c.students || '').split(',').map(s => s.trim()).filter(Boolean)
+        if (students.length > 3) { setCreateError('Only the first 3 students fit at creation — add the rest in Setup after switching on extra places.'); return }
+        const paidExtra = Math.max(0, parseInt(c.paidExtra, 10) || 0)
+        const { error } = await supabase.rpc('create_kids_bundle_account', { p_slug: slug, p_name: c.name.trim(), p_u: c.u.trim(), p_p: c.p, p_epass: c.epass || '', p_students: students, p_pins: {}, p_email: c.ownerEmail.trim() })
+        if (error) { setCreateError('Cannot add: ' + error.message); return }
+        let extraNote = ''
+        if (paidExtra > 0) {
+          const { error: extraErr } = await supabase.rpc('set_kids_bundle_paid_extra', { p_slug: slug, p_paid_extra_kids: paidExtra })
+          extraNote = extraErr
+            ? ` The family was created, but the ${paidExtra} extra place${paidExtra === 1 ? '' : 's'} were not switched on (${extraErr.message}) — set the Kids number on the row below.`
+            : ` ${paidExtra} extra place${paidExtra === 1 ? '' : 's'} switched on (limit ${3 + paidExtra}).`
+        }
+        setStatus(`✓ Bundle family added — the family logs in once at yently.com/kids?s=${slug} and opens all 9 subjects.${extraNote}`)
+        setCreate(blankCreate(system))
+        await load(true)
+        return
+      } else if (SHOP_TABLES.includes(system)) {
         const slug = slugify(c.slug)
         if (!slug) { setCreateError('The slug has to contain a letter or number.'); return }
         if (slug === 'admin') { setCreateError('"admin" is reserved — pick another slug.'); return }
@@ -872,6 +920,7 @@ export default function AdminAllPasses() {
   }
 
   const createHint = () => {
+    if (createSystem === 'kids_bundle_accounts') return 'The family logs in once at yently.com/kids?s=' + (slugify(create.slug) || 'slug') + ' and opens all 9 subjects. New families start with the demo subjects’ content. The first 3 students fit at creation — switch on extra places with the Kids number on the row.'
     const kid = kidsOf(createSystem)
     if (kid) return 'The customer shares yently.com/' + KIDS_SUBJECTS[kid].folder + '?s=' + (slugify(create.slug) || 'slug') + ' with their students. New schools start with the demo ' + KIDS_SUBJECTS[kid].label + ' content.'
     if (createSystem === 'diner_restaurants') return 'The customer shares yently.com/diner?r=' + (slugify(create.slug) || 'slug') + ' with their own customers. New restaurants start with the demo menu.'
@@ -926,6 +975,16 @@ export default function AdminAllPasses() {
             ))}
           </select>
           {createSystem && <p className="hint">{createHint()}</p>}
+          {createSystem === 'kids_bundle_accounts' && (<>
+            <input required placeholder="Slug — the word in the link" value={create.slug || ''} onChange={e => setCreate({ ...create, slug: e.target.value })} />
+            <input required placeholder="Family / school name" value={create.name || ''} onChange={e => setCreate({ ...create, name: e.target.value })} />
+            <input required placeholder="Username" value={create.u || ''} onChange={e => setCreate({ ...create, u: e.target.value })} />
+            <input required placeholder="Password" value={create.p || ''} onChange={e => setCreate({ ...create, p: e.target.value })} />
+            <input placeholder="Teacher password (optional — one shared password for the Teacher area)" value={create.epass || ''} onChange={e => setCreate({ ...create, epass: e.target.value })} />
+            <input placeholder="Students — names separated by commas (first 3 fit at creation)" value={create.students || ''} onChange={e => setCreate({ ...create, students: e.target.value })} />
+            <input type="number" min="0" step="1" placeholder="Paid extra kids (0 if the family bought none)" value={create.paidExtra || ''} onChange={e => setCreate({ ...create, paidExtra: e.target.value })} />
+            <input type="email" required placeholder="Owner email (required — the email that can recover this login)" value={create.ownerEmail || ''} onChange={e => setCreate({ ...create, ownerEmail: e.target.value })} />
+          </>)}
           {SHOP_TABLES.includes(createSystem) && (<>
             <input required placeholder="Slug — the word in the link" value={create.slug || ''} onChange={e => setCreate({ ...create, slug: e.target.value })} />
             <input required placeholder={kidsOf(createSystem) ? 'School name' : createSystem === 'employee_shops' ? 'Team name' : createSystem === 'dealer_shops' ? 'Dealer name' : createSystem === 'bodyshop_shops' ? 'Bodyshop name' : createSystem === 'pos_stores' ? 'Store name' : createSystem === 'barbershop_shops' ? 'Shop name' : 'Restaurant name'} value={create.name || ''} onChange={e => setCreate({ ...create, name: e.target.value })} />
@@ -993,9 +1052,10 @@ export default function AdminAllPasses() {
           <h3>Delete {confirmDelete.kind}?</h3>
           <p>Delete “{deleteLabel(confirmDelete)}”?</p>
           {isShop(confirmDelete) && <p className="hint">Deleting this shop removes the whole shop — its page, its orders and bookings, and everything in it. This cannot be undone.</p>}
+          {isBundleRow(confirmDelete) && <p className="hint">Deleting this family removes the family login, all 9 subject schools and their scores, the owner email, the clean link and the switches. Its orders stay in Systems Orders / All Orders as history. This cannot be undone.</p>}
           {confirmDelete.table === 'upload_forms' && confirmDelete.folder && <p className="hint">Its folder “{confirmDelete.folder}” and all the pictures in it will be deleted too. This cannot be undone.</p>}
           {confirmDelete.table === 'clean_links' && <p className="hint">The short link will stop working. The shop itself stays — only the link is removed. This cannot be undone.</p>}
-          {!isShop(confirmDelete) && confirmDelete.table !== 'upload_forms' && confirmDelete.table !== 'clean_links' && <p className="hint">This login will stop working. This cannot be undone.</p>}
+          {!isShop(confirmDelete) && !isBundleRow(confirmDelete) && confirmDelete.table !== 'upload_forms' && confirmDelete.table !== 'clean_links' && <p className="hint">This login will stop working. This cannot be undone.</p>}
           <div className="store-actions">
             <button type="button" className="btn-primary" onClick={doDelete} disabled={deleting}>Delete</button>
             <button type="button" className="btn-soft" onClick={() => { setConfirmDelete(null); setDeleteError('') }}>Cancel</button>
@@ -1090,12 +1150,7 @@ export default function AdminAllPasses() {
                             ) : (
                               <>
                                 {r.table !== 'clean_links' && (<><button type="button" className="btn-mini" onClick={() => startEdit(r)}>✏️ Edit</button>{' '}</>)}
-                                {/* No Delete on a bundle-family row: removing
-                                    a family means its bundle account + 9
-                                    subject schools + owner email + clean
-                                    links, which needs a cascade-delete RPC
-                                    (follow-up, not in Phase 6). */}
-                                {!isBundleRow(r) && <button type="button" className="btn-mini" onClick={() => { setConfirmDelete(r); setDeleteError('') }}>🗑 Delete</button>}
+                                <button type="button" className="btn-mini" onClick={() => { setConfirmDelete(r); setDeleteError('') }}>🗑 Delete</button>
                                 {isShop(r) && (
                                   r.draftStatus === 'pending'
                                     ? <>{' '}<button type="button" className="btn-mini" onClick={() => toggleDraftView(r)}>{viewing ? 'Hide' : 'View'}</button>{' '}<button type="button" className="btn-mini" onClick={() => approveRow(r)} disabled={approving === r.key}>Approve draft</button></>
