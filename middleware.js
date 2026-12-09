@@ -59,6 +59,7 @@ const KNOWN = new Set([
   'rentals',
   'laundry',
   'gym',
+  'kids', // Kids home page folder (public/kids/) — never a clean link
   'kids-math',
   'kids-english',
   'kids-arabic',
@@ -90,6 +91,18 @@ function paramFor(system) {
   if (PARAM_BY_SYSTEM[system]) return PARAM_BY_SYSTEM[system]
   if (system.startsWith('kids-')) return 's'
   return null // unknown system — do not rewrite
+}
+
+// Folder a system lives in, when it differs from the system key: a
+// bundle Clean Link (system 'kids-bundle') opens the Kids home page
+// folder 'kids' (public/kids/), not a 'kids-bundle' folder (none
+// exists). Every other system lives in a folder of its own name.
+const FOLDER_BY_SYSTEM = {
+  'kids-bundle': 'kids',
+}
+
+function folderFor(system) {
+  return FOLDER_BY_SYSTEM[system] || system
 }
 
 function isKnownSystem(system) {
@@ -291,7 +304,7 @@ export default async function middleware(request) {
       // Clean-link page: /<slug> -> /<system>?<param>=<shop_slug>.
       const param = paramFor(row.system)
       if (!param) return next()
-      const target = new URL(`/${row.system}`, request.url)
+      const target = new URL(`/${folderFor(row.system)}`, request.url)
       target.search = `?${param}=${encodeURIComponent(row.shop_slug)}`
       return rewrite(target)
     }
@@ -305,7 +318,7 @@ export default async function middleware(request) {
     // the real system folder.
     const rest = parts.slice(1).join('/')
     if (!rest) return next()
-    const target = new URL(`/${row.system}/${rest}`, request.url)
+    const target = new URL(`/${folderFor(row.system)}/${rest}`, request.url)
     target.search = url.search
     return rewrite(target)
   } catch (e) {
