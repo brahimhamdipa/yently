@@ -5,13 +5,14 @@
    because children tap them. */
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f6f7fb; color: #1a1d26; }
-#site-header { background: #161d44; color: #fff; padding: 16px 16px 0; position: sticky; top: 0; z-index: 10; }
+#site-header { background: #161d44; color: #fff; padding: 10px 12px 0; position: sticky; top: 0; z-index: 10; }
 .brand { display: flex; gap: 14px; align-items: center; max-width: 960px; margin: 0 auto; }
-.brand img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
-.brand h1 { margin: 0; font-size: 30px; }
-.brand p { margin: 4px 0 0; color: #d7e0f5; font-size: 16px; }
-#tabs { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 960px; margin: 14px auto 0; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 3px; width: fit-content; }
-#tabs button { border: 0; background: transparent; color: #d7e0f5; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-size: 16px; font-weight: 700; }
+.brand img { width: 40px; height: 40px; object-fit: cover; border-radius: 12px; }
+.school-head { background: #161d44; color: #fff; padding: 10px 16px 12px; }
+.school-head h1 { max-width: 960px; margin: 0 auto; font-size: 22px; }
+.school-head p { max-width: 960px; margin: 4px auto 0; color: #d7e0f5; font-size: 14px; }
+#tabs { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 960px; margin: 8px auto 0; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 3px; width: fit-content; }
+#tabs button { border: 0; background: transparent; color: #d7e0f5; padding: 11px 14px; border-radius: 999px; cursor: pointer; font-size: 15px; font-weight: 700; }
 #tabs button.active { background: #2563eb; color: #fff; box-shadow: 0 2px 8px rgba(37,99,235,.5); }
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
 h2 { font-size: 26px; margin: 20px 0 10px; }
