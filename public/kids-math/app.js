@@ -335,8 +335,8 @@
       '<button id="school-pass-go" class="secondary">Unlock</button></div>' +
       '<p class="error" id="school-pass-err" hidden>Wrong school password — try again.</p></div>';
     el.innerHTML = html;
-    var input = $('school-pass-input');
-    var err = $('school-pass-err');
+    var input = el.querySelector('#school-pass-input');
+    var err = el.querySelector('#school-pass-err');
     function submit() {
       var v = input.value;
       if (!v) return;
@@ -353,7 +353,7 @@
         if (err) { err.textContent = 'Could not check the password — try again.'; err.hidden = false; }
       });
     }
-    $('school-pass-go').addEventListener('click', submit);
+    el.querySelector('#school-pass-go').addEventListener('click', submit);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
     input.focus();
   }
