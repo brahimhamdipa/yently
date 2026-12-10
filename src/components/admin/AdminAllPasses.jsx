@@ -284,7 +284,7 @@ export default function AdminAllPasses() {
 
   // Edit state: which row is being edited, and its draft values.
   const [editingKey, setEditingKey] = useState(null)
-  const [edit, setEdit] = useState({ user: '', pass: '', epass: '', customer: '', note: '', ownerEmail: '' })
+  const [edit, setEdit] = useState({ user: '', pass: '', epass: '', schoolPass: '', customer: '', note: '', ownerEmail: '' })
   const [editError, setEditError] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -359,19 +359,19 @@ export default function AdminAllPasses() {
       grab('rentals', supabase.from('rentals_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
       grab('laundry', supabase.from('laundry_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
       grab('gym', supabase.from('gym_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_math_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_english_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_arabic_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_french_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_spanish_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_science_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_geography_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_coding_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
-      grab('kids', supabase.from('kids_reading_shops').select('id, slug, name, u, p, epass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_math_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_english_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_arabic_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_french_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_spanish_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_science_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_geography_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_coding_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
+      grab('kids', supabase.from('kids_reading_shops').select('id, slug, name, u, p, epass, school_pass, note, draft_status').order('name')),
       // The bundle account has no note and no draft_status column —
       // only columns that exist are selected (a bad select here
       // would silently drop the whole family row: grab returns []).
-      grab('kids', supabase.from('kids_bundle_accounts').select('id, slug, name, u, p, epass').order('name')),
+      grab('kids', supabase.from('kids_bundle_accounts').select('id, slug, name, u, p, epass, school_pass').order('name')),
       grab('cleanlinks', supabase.from('clean_links').select('id, slug, system, shop_slug').order('slug')),
       grab('owneremails', supabase.from('shop_owner_emails').select('owner_type, owner_key, owner_email')),
     ])
@@ -416,7 +416,7 @@ export default function AdminAllPasses() {
       key: prefix + '-' + r.id, group, kind,
       table, id: r.id,
       link: linkPrefix + r.slug, linkText: 'yently.com' + linkPrefix + r.slug,
-      user: r.u, pass: r.p, epass: r.epass || '', passExtra: r.epass ? (group === 'kids' ? 'Teacher: ' + r.epass : 'Team: ' + r.epass) : '',
+      user: r.u, pass: r.p, epass: r.epass || '', schoolPass: r.school_pass || '', passExtra: (group === 'kids' ? [r.epass ? 'Teacher: ' + r.epass : '', r.school_pass ? 'School: ' + r.school_pass : ''].filter(Boolean).join(' · ') : (r.epass ? 'Team: ' + r.epass : '')),
       customer: r.name || '—', note: r.note || '', draftStatus: r.draft_status || 'editing',
       // Pass Recovery linkage: the system key + slug the mapping
       // uses, and the owner's email ('' when not linked yet).
@@ -503,7 +503,7 @@ export default function AdminAllPasses() {
 
   const startEdit = (r) => {
     setEditingKey(r.key)
-    setEdit({ user: r.user || '', pass: r.pass || '', epass: r.epass || '', customer: r.customer === '—' ? '' : (r.customer || ''), note: r.note || '', ownerEmail: r.ownerEmail || '' })
+    setEdit({ user: r.user || '', pass: r.pass || '', epass: r.epass || '', schoolPass: r.schoolPass || '', customer: r.customer === '—' ? '' : (r.customer || ''), note: r.note || '', ownerEmail: r.ownerEmail || '' })
     setEditError('')
   }
 
@@ -530,7 +530,7 @@ export default function AdminAllPasses() {
       fields = null
     } else if (SHOP_TABLES.includes(r.table)) {
       if (!edit.customer.trim()) { setEditError('The shop name is required.'); return }
-      fields = { u: edit.user.trim(), p: edit.pass, epass: edit.epass || '', name: edit.customer.trim(), note: edit.note }
+      fields = { u: edit.user.trim(), p: edit.pass, epass: edit.epass || '', name: edit.customer.trim(), note: edit.note, ...(KIDS_SHOP_TABLES.includes(r.table) ? { school_pass: edit.schoolPass || '' } : {}) }
     } else if (r.table === 'folder_passes') {
       fields = { username: edit.user.trim(), password: edit.pass, note: edit.note }
     } else {
@@ -553,6 +553,10 @@ export default function AdminAllPasses() {
         if (edit.customer.trim() !== (r.customer || '')) {
           const { error: nameErr } = await supabase.rpc('set_kids_bundle_name', { p_slug: r.ownerKey, p_name: edit.customer.trim() })
           if (nameErr) { setEditError('Cannot save the family name: ' + nameErr.message); return }
+        }
+        if ((edit.schoolPass || '') !== (r.schoolPass || '')) {
+          const { error: schoolErr } = await supabase.rpc('set_kids_bundle_school_pass', { p_slug: r.ownerKey, p_u: edit.user.trim(), p_p: edit.pass, p_school_pass: edit.schoolPass || '' })
+          if (schoolErr) { setEditError('Cannot save the school password: ' + schoolErr.message); return }
         }
       } else {
         const { error } = await supabase.from(r.table).update(fields).eq('id', r.id)
@@ -1106,6 +1110,7 @@ export default function AdminAllPasses() {
                               <>
                                 <input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} value={edit.pass} onChange={e => setEdit({ ...edit, pass: e.target.value })} />
                                 {isShopOrBundleRow(r) && <><br /><input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} placeholder={r.group === 'kids' ? 'Teacher password' : 'Team password'} value={edit.epass} onChange={e => setEdit({ ...edit, epass: e.target.value })} /></>}
+                                {r.group === 'kids' && <><br /><input style={{ width: '100%', padding: '6px 8px', fontSize: 13.5 }} placeholder="School password" value={edit.schoolPass} onChange={e => setEdit({ ...edit, schoolPass: e.target.value })} /></>}
                               </>
                             ) : (
                               <>{r.pass}{r.passExtra && <><br /><span className="hint">{r.passExtra}</span></>}</>
