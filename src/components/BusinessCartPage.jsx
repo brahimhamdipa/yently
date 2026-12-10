@@ -206,21 +206,21 @@ export default function BusinessCartPage({ go }) {
         <div>
           {cart.map(i => (
             <div className="hero-card" key={i.key}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                   <b>{i.name}</b>
-                  <div className="hint">{PLAN_HINTS[i.key] || ''}</div>
+                  {isKidsBundlePlanKey(i.key) ? null : <div className="hint">{PLAN_HINTS[i.key] || ''}</div>}
                   {isKidsBundlePlanKey(i.key) && (
                     <div style={{ marginTop: 8 }}>
                       <div className="hint">All 9 Kids subjects — one login for the whole family. First month free; {i.term === 'yearly' ? `$${KIDS_BUNDLE_YEARLY_PRICE.toFixed(2)}/year` : `$${KIDS_BUNDLE_MONTHLY_PRICE.toFixed(2)}/month`} for the first {KIDS_INCLUDED_STUDENTS} students
                         {Number(i.extraKids) > 0 && <> + ${Number(i.extraKids) * (i.term === 'yearly' ? KIDS_BUNDLE_EXTRA_KID_YEARLY_PRICE : KIDS_EXTRA_KID_PRICE)}.00/{i.term === 'yearly' ? 'year' : 'month'} for {i.extraKids} extra student{Number(i.extraKids) === 1 ? '' : 's'}</>}
                       </div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>
                         <span style={{ fontSize: 14 }}>Billing:</span>
-                        <button type="button" onClick={() => updateBundleTerm(i.key, 'monthly')} disabled={i.term !== 'yearly'} style={{ fontWeight: i.term !== 'yearly' ? 700 : 400, opacity: i.term !== 'yearly' ? 1 : 0.7 }}>Monthly — $5/month</button>
-                        <button type="button" onClick={() => updateBundleTerm(i.key, 'yearly')} disabled={i.term === 'yearly'} style={{ fontWeight: i.term === 'yearly' ? 700 : 400, opacity: i.term === 'yearly' ? 1 : 0.7 }}>Yearly — $50/year</button>
+                        <button type="button" onClick={() => updateBundleTerm(i.key, 'monthly')} disabled={i.term !== 'yearly'} style={{ flex: '1 1 140px', fontWeight: i.term !== 'yearly' ? 700 : 400, opacity: i.term !== 'yearly' ? 1 : 0.7 }}>Monthly — $5/month</button>
+                        <button type="button" onClick={() => updateBundleTerm(i.key, 'yearly')} disabled={i.term === 'yearly'} style={{ flex: '1 1 140px', fontWeight: i.term === 'yearly' ? 700 : 400, opacity: i.term === 'yearly' ? 1 : 0.7 }}>Yearly — $50/year</button>
                       </div>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 6 }}>
                         <span style={{ fontSize: 14 }}>Extra students:</span>
                         <button type="button" onClick={() => updateExtraKids(i.key, (Number(i.extraKids) || 0) - 1)} disabled={(Number(i.extraKids) || 0) <= 0} aria-label="One fewer extra student" style={{ minWidth: 32, fontSize: 16, lineHeight: 1, padding: '4px 8px' }}>−</button>
                         <b>{Number(i.extraKids) || 0}</b>
@@ -239,7 +239,7 @@ export default function BusinessCartPage({ go }) {
                     </div>
                   )}
                 </div>
-                <div style={{ textAlign: 'right' }}>
+                <div style={{ textAlign: 'right', whiteSpace: 'nowrap', marginLeft: 'auto', flexShrink: 0 }}>
                   <b>{i.key === CAR_ONETIME_PLAN_KEY ? `$${Number(i.price).toFixed(2)}` : i.term === 'yearly' ? `$${Number(i.price).toFixed(2)}/year` : `$${Number(i.price).toFixed(2)}/month`}</b>
                   <div><button type="button" className="btn-mini" onClick={() => removePlan(i.key)}>Remove</button></div>
                 </div>
