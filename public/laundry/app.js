@@ -567,6 +567,12 @@
   var empPass = null; // employee password in memory only, never stored
   var empUnlocked = false; // true once the employee password is entered, or when the laundry has none set
   var passLocked = false;
+  /* Add buttons (and the basket) are only open when ordering is
+     unlocked — no employee password set, or the employee password
+     entered on this visit. Mirrors Gym. */
+  function addUnlocked() {
+    return !passLocked || empUnlocked;
+  }
   var bookings = [];
   var bookingsTimer = null;
   var currentView = 'services';
@@ -934,7 +940,7 @@
       (s.category ? '<span class="cat">' + esc(s.category) + '</span>' : '') +
       '<span class="price">' + money(s.price) + '</span>' +
       (s.description ? '<p class="info">' + esc(s.description) + '</p>' : '') +
-      '<div class="row">' + stepper + '</div>' +
+      (addUnlocked() ? '<div class="row">' + stepper + '</div>' : '') +
       '</div>';
   }
   function renderServicesGrid() {
@@ -1057,8 +1063,24 @@
     }
     h += '<input id="service-search" type="text" placeholder="Search services…" value="' + esc(serviceSearch) + '" class="veh-search">';
     h += '<div id="services-grid"></div>';
-    h += '<div class="card"><h3>Your basket' + (basketCount() ? ' <span class="badge">' + basketCount() + '</span>' : '') + '</h3><div id="basket-card"></div></div>';
+    /* The basket stays hidden until ordering is unlocked — the same
+       rule as the Add buttons above. The top margin leaves a clear gap
+       between the last services grid and the basket card. */
+    if (addUnlocked()) {
+      h += '<div class="card" style="margin-top:16px"><h3>Your basket' + (basketCount() ? ' <span class="badge">' + basketCount() + '</span>' : '') + '</h3><div id="basket-card"></div></div>';
+    }
     h += '<div class="card"><p class="info">Found what you need? Add it to your basket, then finish your order from the <b>Order</b> tab. You pay when the clothes are collected or delivered.</p></div>';
+    /* Ordering (the Add buttons above) needs the employee password when
+       the laundry has one set — the same password that opens Orders.
+       One unlock opens everything for this visit. Mirrors Gym. */
+    if (passLocked && !empUnlocked) {
+      h += '<div class="card"><h3>Order</h3><p class="info">Enter the employee password to add services to your basket.</p>' +
+        '<label>Employee password</label><input id="order-pass" type="password" autocomplete="current-password">' +
+        '<div class="row"><button id="order-go">Order</button></div>' +
+        '<p class="error" id="order-err" hidden></p></div>';
+    } else if (passLocked) {
+      h += '<div class="card"><p class="info">✓ Ordering is unlocked — tap Add on a service to start your basket.</p></div>';
+    }
     el.innerHTML = h;
     var search = $('service-search');
     if (search) search.addEventListener('input', function () {
@@ -1069,6 +1091,25 @@
     renderServicesGrid();
     attachServiceCardListeners(el);
     renderBasketCard();
+    var orderGo = $('order-go');
+    if (orderGo) orderGo.addEventListener('click', function () {
+      var pw = $('order-pass').value;
+      rpc('check_laundry_employee_pass', { p_slug: SLUG, p_password: pw }).then(function (ok) {
+        if (!ok) {
+          var e = $('order-err');
+          e.hidden = false;
+          e.textContent = 'Wrong employee password.';
+          return;
+        }
+        empPass = pw;
+        empUnlocked = true;
+        renderServices();
+      }).catch(function (err) {
+        var e2 = $('order-err');
+        e2.hidden = false;
+        e2.textContent = 'Error: ' + err.message;
+      });
+    });
   }
 
   /* ---------- Order (public form + receipt) ---------- */
