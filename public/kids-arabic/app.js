@@ -90,6 +90,8 @@
   var staffCreds = null; // {u, p} in memory only, never stored
   var teacherPass = null; // teacher password in memory only, never stored
   var teacherUnlocked = false; // true once the teacher password is entered, or when the school has none set
+  var schoolUnlocked = false; // true once the school password is entered, or when the school has none set
+  var schoolPassSet = false; // true once the school-password status check says a password is set
   var currentView = 'play';
 
   /* The child playing right now, and the game in progress. */
@@ -309,8 +311,56 @@
     game = { kind: kind, rounds: rounds, idx: 0, score: 0, picked: null, correct: false, answers: [] };
     renderPlay();
   }
+  /* School password gate: when a school password is set, Play (and
+     Learn, Math only) stay locked until the visitor types the school
+     password or the teacher password. A family already signed in
+     from the Kids home page is already authenticated — no second
+     prompt. The check is UI-level, like the teacher gate: the score
+     RPCs still check the student PIN server-side. */
+  function hasHomeSession() {
+    try {
+      var hs = JSON.parse(localStorage.getItem(HOME_SESSION_KEY) || 'null');
+      return !!(hs && hs.slug === SLUG && hs.student && data && data.students && data.students.indexOf(hs.student) !== -1);
+    } catch (e) { return false; }
+  }
+  function finishBootSchoolGate(hasPass, after) {
+    schoolPassSet = !!hasPass;
+    schoolUnlocked = hasHomeSession() || !schoolPassSet;
+    if (after) after(); else renderPlay();
+  }
+  function renderSchoolGate(el, view) {
+    var html = '<div class="card"><h3>School password</h3>' +
+      '<p class="info">This school is locked — type the school password to play.</p>' +
+      '<div class="row"><input id="school-pass-input" type="password" autocomplete="off" placeholder="School password" style="flex:1;margin:0;font-size:16px">' +
+      '<button id="school-pass-go" class="secondary">Unlock</button></div>' +
+      '<p class="error" id="school-pass-err" hidden>Wrong school password — try again.</p></div>';
+    el.innerHTML = html;
+    var input = $('school-pass-input');
+    var err = $('school-pass-err');
+    function submit() {
+      var v = input.value;
+      if (!v) return;
+      rpc('check_kids_arabic_school_pass', { p_slug: SLUG, p_password: v }).then(function (ok) {
+        if (ok === true) {
+          schoolUnlocked = true;
+          renderPlay();
+        } else {
+          if (err) err.hidden = false;
+          input.value = '';
+          input.focus();
+        }
+      }).catch(function () {
+        if (err) { err.textContent = 'Could not check the password — try again.'; err.hidden = false; }
+      });
+    }
+    $('school-pass-go').addEventListener('click', submit);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    input.focus();
+  }
+
   function renderPlay() {
     var el = $('view-play');
+    if (schoolPassSet && !schoolUnlocked) { renderSchoolGate(el, 'play'); return; }
     if (!data) { el.innerHTML = '<p class="info">جارٍ التحميل… Loading…</p>'; return; }
     var students = data.students || [];
     var html = '';
@@ -1163,6 +1213,12 @@
       '<div class="row"><input id="setup-new-student" type="text" placeholder="New student name — اسم طالب جديد" style="flex:1">' +
       '<button id="setup-add-student" class="secondary">+ Add student</button></div>' +
       '<div id="setup-student-out" style="margin-top:8px"></div>' +
+      '<div class="card"><h3>School password</h3>' +
+      '<p class="info">A password visitors need before they can play. Leave it empty and the school stays open to anyone with the link. The teacher password also opens it.</p>' +
+      '<p class="info" id="setup-school-pass-state"></p>' +
+      '<div class="row"><input id="setup-school-pass" type="password" autocomplete="new-password" placeholder="New school password" style="flex:1;margin:0">' +
+      '<button id="setup-school-pass-save" class="secondary">Save password</button> <button id="setup-school-pass-remove" class="secondary">Remove</button></div>' +
+      '<p class="info" id="setup-school-pass-out"></p></div>' +
       '<div class="card" id="setup-addons">' +
       '<h3>Add-ons — إضافات</h3>' +
       '<p class="info">Add-ons add more to your school page — a short link, live chat, uploads that go live right away, or places for more students, or a school page without the Yently banner. Pick one below to see what it does and what it costs. Add-ons join the payment you already have — free for the rest of this month, charged from your next payment.</p>' +
@@ -1324,6 +1380,43 @@
       });
     }
     drawStudents();
+    /* School password: live save, like students/PINs — no draft, no
+       approval. The password is never shown back (the input always
+       starts blank); only Set / Not set is displayed. */
+    function wireSchoolPassCard() {
+      var stateEl = $('setup-school-pass-state');
+      var input = $('setup-school-pass');
+      var saveBtn = $('setup-school-pass-save');
+      var removeBtn = $('setup-school-pass-remove');
+      var out = $('setup-school-pass-out');
+      if (!stateEl || !input || !saveBtn || !removeBtn) return;
+      function refreshState() {
+        rpc('kids_arabic_school_pass_status', { p_slug: SLUG }).then(function (s) {
+          if (stateEl) stateEl.textContent = (s && s.has_pass) ? 'A school password is set — visitors need it (or the teacher password) before they can play.' : 'No school password set — the school is open to anyone with the link.';
+        }).catch(function () {
+          if (stateEl) stateEl.textContent = 'Could not check the school password right now.';
+        });
+      }
+      function saveSchoolPass(v) {
+        if (out) out.innerHTML = '<p class="info">Saving…</p>';
+        rpc((data && data.bundle) ? 'set_kids_bundle_school_pass' : 'set_kids_arabic_school_pass', { p_slug: SLUG, p_u: staffCreds.u, p_p: staffCreds.p, p_school_pass: v }).then(function (ok) {
+          if (ok !== true) throw new Error('not saved');
+          input.value = '';
+          if (out) out.innerHTML = '<p class="info">' + (v ? 'School password saved — live right away. ✅' : 'School password removed — the school is open again. ✅') + '</p>';
+          refreshState();
+        }).catch(function (err) {
+          if (out) out.innerHTML = '<p class="error">Could not save the school password: ' + esc(err.message || 'request failed') + '</p>';
+        });
+      }
+      refreshState();
+      saveBtn.addEventListener('click', function () {
+        var v = input.value;
+        if (!v) { if (out) out.innerHTML = '<p class="error">Type a password first.</p>'; return; }
+        saveSchoolPass(v);
+      });
+      removeBtn.addEventListener('click', function () { saveSchoolPass(''); });
+    }
+    wireSchoolPassCard();
     $('setup-add-student').addEventListener('click', function () {
       var v = $('setup-new-student').value.trim();
       var out = $('setup-student-out');
@@ -1536,12 +1629,14 @@
       hideYentlyBadgeIfRemoved();
       rpc('kids_arabic_pass_status', { p_slug: SLUG }).then(function (s) {
         teacherUnlocked = !(s && s.has_pass);
-        renderPlay();
+        rpc('kids_arabic_school_pass_status', { p_slug: SLUG }).then(function (sp) {
+          finishBootSchoolGate(sp && sp.has_pass);
+        }).catch(function () { finishBootSchoolGate(false); });
       }).catch(function () {
         /* If the status check itself is unreachable, stay open rather
            than locking the teacher out of a working school. */
         teacherUnlocked = true;
-        renderPlay();
+        finishBootSchoolGate(false);
       });
     }).catch(function () {
       $('site-name').textContent = 'School not found — المدرسة غير موجودة';
