@@ -716,16 +716,16 @@
       });
     });
   }
-  /* Show the live icon in the header, next to the shop logo — only
-     when there is one. Created once and re-used, so repeated header
-     renders never duplicate it, and removing the icon restores the
-     header exactly as it was. The icon anchors to the header brand
-     directly (not via the shop name, which lives in the strip below
-     the header now). */
+  /* Show the live icon in the name strip below the header, next to
+     the shop logo — only when there is one. Created once and re-used,
+     so repeated header renders never duplicate it, and removing the
+     icon restores the strip exactly as it was. The icon anchors to
+     the shop-head strip directly and sits before the name, after the
+     logo when a logo is shown. */
   function renderHeaderIcon(url) {
-    var brand = document.querySelector('#site-header .brand');
-    if (!brand) return;
-    var img = brand.querySelector('img.site-icon');
+    var head = document.querySelector('.shop-head');
+    if (!head) return;
+    var img = head.querySelector('img.site-icon');
     if (!url) {
       if (img) img.remove();
       return;
@@ -734,7 +734,11 @@
       img = document.createElement('img');
       img.className = 'site-icon';
       img.alt = '';
-      brand.appendChild(img);
+      /* Beside the logo, before the name: after the logo img when one
+         exists, otherwise first in the strip. */
+      var text = head.querySelector('.shop-head-text');
+      if (text) head.insertBefore(img, text);
+      else head.appendChild(img);
     }
     if (img.getAttribute('src') !== url) img.setAttribute('src', url);
   }

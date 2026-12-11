@@ -9,9 +9,6 @@
 <body>
 <div id="app">
   <header id="site-header">
-    <div class="brand">
-      <img id="site-logo" alt="" hidden>
-    </div>
     <nav id="tabs" role="tablist">
       <button data-view="book" class="active">Book</button>
       <button data-view="bookings">Bookings <span id="bookings-count" class="badge" hidden></span></button>
@@ -20,8 +17,11 @@
     </nav>
   </header>
   <div class="shop-head">
-    <h1 id="site-name">Loading…</h1>
-    <p id="site-about"></p>
+    <img id="site-logo" alt="" hidden>
+    <div class="shop-head-text">
+      <h1 id="site-name">Loading…</h1>
+      <p id="site-about"></p>
+    </div>
   </div>
   <main>
     <section id="view-book" class="view"></section>
