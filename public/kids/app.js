@@ -280,6 +280,10 @@
       if (!json || !json.name) throw new Error('not found');
       data = json;
       data.students = data.students || [];
+      return rpc('get_kids_bundle_logo', { p_slug: SLUG }).then(function (logo) {
+        data.logo = logo || '';
+      }).catch(function () { data.logo = ''; });
+    }).then(function () {
       /* Returning family: the flag skips the username/password form.
          Returning kid: the session skips the picker too. Neither
          stores a password — the family login is still asked on a
@@ -298,6 +302,8 @@
         } catch (e) {}
       }
       document.title = data.name || 'Yently Kids';
+      var logo = $('site-logo');
+      if (logo && data.logo) { logo.src = (/^https?:\/\//.test(data.logo) ? data.logo : BASE + data.logo); logo.hidden = false; }
       $('site-name').textContent = data.name || 'Yently Kids';
       $('site-about').textContent = 'All 9 subjects in one place — pick a subject and play!';
       $('site-footer').innerHTML = YENTLY_BADGE_HTML;
