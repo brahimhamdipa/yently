@@ -9,12 +9,7 @@
 <body>
 <div id="app">
   <header id="site-header">
-    <div class="brand">
-      <div>
-        <h1 id="site-name">Loading…</h1>
-        <p id="site-about"></p>
-      </div>
-    </div>
+    <div class="brand"></div>
     <nav id="tabs" role="tablist">
       <button data-view="request" class="active">Request Estimate</button>
       <button data-view="estimates">Estimates</button>
@@ -24,6 +19,10 @@
       <button data-view="setup">Setup</button>
     </nav>
   </header>
+  <div class="shop-head">
+    <h1 id="site-name">Loading…</h1>
+    <p id="site-about"></p>
+  </div>
   <main>
     <section id="view-request" class="view"></section>
     <section id="view-jobs" class="view" hidden></section>
