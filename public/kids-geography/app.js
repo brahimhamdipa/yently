@@ -1169,6 +1169,11 @@
       '<div class="card">' +
       field('School name', 'setup-name', draft.name) +
       field('About text', 'setup-about', draft.about) +
+      '<label>School logo</label>' +
+      '<div class="row"><img id="setup-logo-preview" src="' + esc(draft.logo ? (/^https?:\/\//.test(draft.logo) ? draft.logo : BASE + draft.logo) : '') + '" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:12px;flex:none"' + (draft.logo ? '' : ' hidden') + '>' +
+      '<input id="setup-logo-file" type="file" accept="image/*" style="flex:1;min-width:0;margin:0">' +
+      '<button type="button" id="setup-logo-remove" class="small secondary">Remove logo</button></div>' +
+      '<p class="info" id="setup-logo-out">One small picture shown next to the school name. Choosing a picture saves it right away' + ((data && data.bundle) ? ' on the Kids home page and all 9 subjects' : '') + ' — no draft or approval needed. It is shrunk to 200px before uploading.</p>' +
       '</div><h2>Students</h2><p class="info" id="setup-student-count"></p><div id="setup-students"></div>' +
       '<p class="info">To change a student\'s name, click Remove next to that student, then add a new student with the right name.</p>' +
       '<div class="row"><input id="setup-student-new" type="text" placeholder="New student name" style="flex:1;margin:0">' +
@@ -1376,6 +1381,122 @@
       removeBtn.addEventListener('click', function () { saveSchoolPass(''); });
     }
     wireSchoolPassCard();
+    /* School logo: live save, like students/PINs and the school
+       password — no draft, no approval. Picking a picture shrinks it
+       to 200px (the business icon pattern), uploads it to the
+       product-images bucket under kids/logos/, then saves the public
+       URL through the set-logo RPC: a bundle family mirrors to all 9
+       subjects (the home page reads the same logo), a standalone
+       school sets only itself. The RPC also writes draft_data, and
+       collectDraft carries draft.logo, so a later draft save/upload
+       or approval can never revert the logo. Remove saves '' the
+       same way; the render code hides a falsy logo. */
+    function wireLogoField() {
+      var fileInput = $('setup-logo-file');
+      var removeBtn = $('setup-logo-remove');
+      var preview = $('setup-logo-preview');
+      var out = $('setup-logo-out');
+      if (!fileInput || !removeBtn) return;
+      function logoSrc(url) {
+        return url ? (/^https?:\/\//.test(url) ? url : BASE + url) : '';
+      }
+      function showLogo(url) {
+        if (preview) {
+          preview.src = logoSrc(url);
+          preview.hidden = !url;
+        }
+        var head = $('site-logo');
+        if (head) {
+          head.src = logoSrc(url);
+          head.hidden = !url;
+        }
+      }
+      function saveLogo(url, done) {
+        rpc((data && data.bundle) ? 'set_kids_bundle_logo' : 'set_kids_geography_logo',
+          { p_slug: SLUG, p_u: staffCreds.u, p_p: staffCreds.p, p_logo: url }).then(function (ok) {
+          if (ok !== true) throw new Error('not saved');
+          draft.logo = url;
+          if (data) data.logo = url;
+          showLogo(url);
+          done(true);
+        }).catch(function (err) {
+          if (out) out.innerHTML = '<span class="error">Could not save the logo: ' + esc(err.message || 'request failed') + '</span>';
+          done(false);
+        });
+      }
+      function shrinkLogoImage(file) {
+        try {
+          return new Promise(function (resolve) {
+            var url = URL.createObjectURL(file);
+            var img = new Image();
+            img.onload = function () {
+              URL.revokeObjectURL(url);
+              var w0 = img.naturalWidth, h0 = img.naturalHeight;
+              if (!w0 || !h0 || Math.max(w0, h0) <= 200) { resolve(file); return; }
+              var scale = 200 / Math.max(w0, h0);
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.round(w0 * scale);
+              canvas.height = Math.round(h0 * scale);
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              var outType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+              canvas.toBlob(function (blob) {
+                if (!blob) { resolve(file); return; }
+                var name = outType === 'image/jpeg' ? file.name.replace(/\.[^.]+$/, '') + '.jpg' : file.name;
+                resolve(new File([blob], name, { type: outType }));
+              }, outType, 0.8);
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+            img.src = url;
+          });
+        } catch (e) {
+          return Promise.resolve(file);
+        }
+      }
+      function uploadLogoImage(file) {
+        return shrinkLogoImage(file).then(function (up) {
+          var safe = up.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          var path = 'kids/logos/geography-' + SLUG + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe;
+          return fetch(SUPABASE_URL + '/storage/v1/object/product-images/' + path, {
+            method: 'POST',
+            headers: { 'Content-Type': up.type || 'application/octet-stream', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY },
+            body: up
+          }).then(function (res) {
+            if (!res.ok) throw new Error('upload failed (HTTP ' + res.status + ')');
+            return SUPABASE_URL + '/storage/v1/object/public/product-images/' + path;
+          });
+        });
+      }
+      fileInput.addEventListener('change', function () {
+        var f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        if (out) out.textContent = 'Uploading logo…';
+        uploadLogoImage(f).then(function (url) {
+          saveLogo(url, function (ok) {
+            fileInput.value = '';
+            if (ok && out) out.textContent = (data && data.bundle)
+              ? 'Logo saved — live right away on the Kids home page and all 9 subjects. ✅'
+              : 'Logo saved — live right away. ✅';
+          });
+        }).catch(function (err) {
+          if (out) out.innerHTML = '<span class="error">Could not upload the logo: ' + esc(err && err.message ? err.message : 'please try again.') + '</span>';
+          fileInput.value = '';
+        });
+      });
+      removeBtn.addEventListener('click', function () {
+        if (!draft.logo && !(data && data.logo)) {
+          if (out) out.textContent = 'No logo is set.';
+          return;
+        }
+        if (out) out.textContent = 'Removing logo…';
+        saveLogo('', function (ok) {
+          fileInput.value = '';
+          if (ok && out) out.textContent = (data && data.bundle)
+            ? 'Logo removed — gone from the Kids home page and all 9 subjects. ✅'
+            : 'Logo removed. ✅';
+        });
+      });
+    }
+    wireLogoField();
     $('setup-student-add').addEventListener('click', function () {
       var v = $('setup-student-new').value.trim();
       var out = $('setup-student-out');
@@ -1438,6 +1559,7 @@
       return {
         name: $('setup-name').value.trim() || draft.name,
         about: $('setup-about').value,
+        logo: draft.logo || '',
         students: draft.students.filter(function (s) { return String(s).trim() !== ''; }),
         student_pins: pins,
         countries: draft.countries.filter(function (c) { return String(c.name || '').trim() !== ''; }).map(function (c) {
