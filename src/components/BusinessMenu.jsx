@@ -78,7 +78,7 @@ export default function BusinessMenu({ go }) {
           {moreOpen && (
             <button onClick={() => pick('simple-barbershop')} style={{ display: 'block', width: '100%', background: 'white', color: '#111827', textAlign: 'left', padding: '12px 16px 12px 32px', fontSize: '14.5px', fontWeight: '400', borderTop: '1px solid #f1f2f5' }}>Simple Website</button>
           )}
-          <button onClick={() => pick('services')}>Custom Coding</button>
+          <button onClick={() => pick('services')} style={{ background: 'linear-gradient(180deg, #f5c542, #e0a81e)', color: '#161d44', fontWeight: '700' }}>Custom Coding</button>
           <button onClick={() => setAddonsOpen(o => !o)}>Add-ons {addonsOpen ? '▾' : '▸'}</button>
           {addonsOpen && (
             <button onClick={() => pick('clean-link')} style={{ display: 'block', width: '100%', background: 'white', color: '#111827', textAlign: 'left', padding: '12px 16px 12px 32px', fontSize: '14.5px', fontWeight: '400', borderTop: '1px solid #f1f2f5' }}>Clean Link</button>
