@@ -70,6 +70,9 @@ export default function AdminDirectUpload() {
   const [confirmDeny, setConfirmDeny] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [switchForm, setSwitchForm] = useState({ owner_type: 'diner', owner_key: '', enabled: false })
+  const [editSwitch, setEditSwitch] = useState(null) // { orig_type, orig_key, owner_type, owner_key, enabled, trial_until }
+  const [confirmDeleteSwitch, setConfirmDeleteSwitch] = useState(null)
+  const [switchBusy, setSwitchBusy] = useState(false)
   const [search, setSearch] = useState('')
 
   const loadRequests = async () => {
@@ -186,6 +189,66 @@ export default function AdminDirectUpload() {
     if (err) { setStatus(''); setError(err.message); return }
     setStatus(`✓ Switch saved for ${switchForm.owner_key} (${switchForm.owner_type}) — ${switchForm.enabled ? 'ON' : 'OFF'}.`)
     setSwitchForm({ owner_type: 'diner', owner_key: '', enabled: false })
+    loadSwitches()
+  }
+
+
+  // Edit one switch row in place. The update is pinned to the
+  // row's ORIGINAL owner_type + owner_key, so it can only ever
+  // touch that exact row; changing the system/shop moves the
+  // switch to that shop (the old shop returns to OFF by default).
+  const startEditSwitch = (row) => {
+    setConfirmDeleteSwitch(null)
+    setEditSwitch({
+      orig_type: row.owner_type, orig_key: row.owner_key,
+      owner_type: row.owner_type, owner_key: row.owner_key,
+      enabled: !!row.enabled,
+      trial_until: row.trial_until ? String(row.trial_until).slice(0, 10) : '',    })
+  }
+  const saveEditSwitch = async (e) => {
+    e.preventDefault()
+    if (!editSwitch) return
+    setError('')
+    if (!editSwitch.owner_key.trim()) { setError('Shop name (slug) cannot be empty.'); return }
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('direct_upload_switches')
+      .update({
+        owner_type: editSwitch.owner_type,
+        owner_key: editSwitch.owner_key.trim(),
+        enabled: editSwitch.enabled,
+      trial_until: editSwitch.trial_until ? new Date(editSwitch.trial_until + 'T23:59:59').toISOString() : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('owner_type', editSwitch.orig_type)
+      .eq('owner_key', editSwitch.orig_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Edit did not save — the switch row was not updated. Nothing was changed.'); return }
+    setStatus(`✓ Switch updated for ${editSwitch.owner_key.trim()} (${editSwitch.owner_type}) — ${editSwitch.enabled ? 'ON' : 'OFF'}.`)
+    setEditSwitch(null)
+    loadSwitches()
+  }
+  // Delete exactly one switch row (two taps, in-page confirm).
+  // Only the switch row is removed (including any free trial) — uploads wait for approval again, as always.
+  const deleteSwitch = async (row) => {
+    const key = `${row.owner_type}:${row.owner_key}`
+    if (confirmDeleteSwitch !== key) { setConfirmDeleteSwitch(key); return }
+    setConfirmDeleteSwitch(null)
+    setError('')
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('direct_upload_switches')
+      .delete()
+      .eq('owner_type', row.owner_type)
+      .eq('owner_key', row.owner_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Delete did not happen — the switch row is still there. Nothing was changed.'); return }
+    if (editSwitch && editSwitch.orig_type === row.owner_type && editSwitch.orig_key === row.owner_key) setEditSwitch(null)
+    setStatus(`✓ Switch deleted for ${row.owner_key} (${row.owner_type}). Only the switch row is removed (including any free trial) — uploads wait for approval again, as always.`)
     loadSwitches()
   }
 
@@ -315,13 +378,42 @@ export default function AdminDirectUpload() {
             <button type="submit">Save switch</button>
           </form>
 
+          {editSwitch && (
+          <form className="form-card wide" onSubmit={saveEditSwitch}>
+            <h3>Edit switch — {editSwitch.orig_key} ({editSwitch.orig_type})</h3>
+            <p className="hint">Changing the system or shop moves this switch to that shop — the old shop returns to OFF by default. Nothing else is touched.</p>
+            <div className="row">
+              <select value={editSwitch.owner_type} onChange={e => setEditSwitch({ ...editSwitch, owner_type: e.target.value })}>
+                {SYSTEM_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <input required placeholder="Shop name (slug)" value={editSwitch.owner_key} onChange={e => setEditSwitch({ ...editSwitch, owner_key: e.target.value })} />
+            </div>
+            <div className="row">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                Free until (trial end, empty = no trial)
+                <input type="date" value={editSwitch.trial_until} onChange={e => setEditSwitch({ ...editSwitch, trial_until: e.target.value })} />
+              </label>
+            </div>
+            <div className="row">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input type="checkbox" checked={editSwitch.enabled} onChange={e => setEditSwitch({ ...editSwitch, enabled: e.target.checked })} />
+                Switch on
+              </label>
+            </div>
+            <div className="row">
+              <button type="submit" disabled={switchBusy}>Save changes</button>
+              <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => setEditSwitch(null)}>Cancel</button>
+            </div>
+          </form>
+          )}
+
           {switches === null && <div className="hero-card"><p>Loading switches...</p></div>}
           {switches !== null && switches.length === 0 && <p className="hint">No switches yet — new shops get Direct Upload free for the first month.</p>}
           {switches !== null && shownSwitches.length > 0 && (
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
               <table className="admin-table">
                 <thead>
-                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Free until</th><th>Updated</th></tr>
+                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Free until</th><th>Updated</th><th></th></tr>
                 </thead>
                 <tbody>
                   {shownSwitches.map(s => (
@@ -331,6 +423,10 @@ export default function AdminDirectUpload() {
                       <td><Switch on={s.enabled} onToggle={v => toggleSwitch(s, v)} /></td>
                       <td>{s.trial_until && new Date(s.trial_until) > new Date() ? (<span>{fmtDate(s.trial_until)} <span style={{ background: '#fef3c7', color: '#92400e', borderRadius: 999, padding: '2px 8px', fontSize: 12, fontWeight: 700 }}>Trial</span></span>) : '—'}</td>
                       <td>{fmtDate(s.updated_at)}</td>
+                      <td>
+                        <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => startEditSwitch(s)}>Edit</button>{' '}
+                        <button type="button" className="btn-mini btn-danger" disabled={switchBusy} onClick={() => deleteSwitch(s)}>{confirmDeleteSwitch === `${s.owner_type}:${s.owner_key}` ? 'Tap again to confirm' : 'Delete'}</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

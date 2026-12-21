@@ -67,6 +67,9 @@ export default function AdminLiveChat() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [switchForm, setSwitchForm] = useState({ owner_type: 'diner', owner_key: '', notify_email: '', enabled: false })
+  const [editSwitch, setEditSwitch] = useState(null) // { orig_type, orig_key, owner_type, owner_key, enabled, notify_email }
+  const [confirmDeleteSwitch, setConfirmDeleteSwitch] = useState(null)
+  const [switchBusy, setSwitchBusy] = useState(false)
   const [search, setSearch] = useState('')
 
   const loadOrders = async () => {
@@ -110,6 +113,67 @@ export default function AdminLiveChat() {
     if (err) { setStatus(''); setError(err.message); return }
     setStatus(`✓ Chat switch saved for ${switchForm.owner_key} (${switchForm.owner_type}) — ${switchForm.enabled ? 'ON' : 'OFF'}.`)
     setSwitchForm({ owner_type: 'diner', owner_key: '', notify_email: '', enabled: false })
+    loadSwitches()
+  }
+
+
+  // Edit one switch row in place. The update is pinned to the
+  // row's ORIGINAL owner_type + owner_key, so it can only ever
+  // touch that exact row; changing the system/shop moves the
+  // switch to that shop (the old shop returns to OFF by default).
+  const startEditSwitch = (row) => {
+    setConfirmDeleteSwitch(null)
+    setEditSwitch({
+      orig_type: row.owner_type, orig_key: row.owner_key,
+      owner_type: row.owner_type, owner_key: row.owner_key,
+      enabled: !!row.enabled, notify_email: row.notify_email || '',
+    })
+  }
+  const saveEditSwitch = async (e) => {
+    e.preventDefault()
+    if (!editSwitch) return
+    setError('')
+    if (!editSwitch.owner_key.trim()) { setError('Shop name (slug) cannot be empty.'); return }
+    if (editSwitch.notify_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editSwitch.notify_email.trim())) { setError('Notify email does not look like an email address.'); return }
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('shop_chat_switches')
+      .update({
+        owner_type: editSwitch.owner_type,
+        owner_key: editSwitch.owner_key.trim(),
+        enabled: editSwitch.enabled,
+      notify_email: editSwitch.notify_email.trim(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('owner_type', editSwitch.orig_type)
+      .eq('owner_key', editSwitch.orig_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Edit did not save — the switch row was not updated. Nothing was changed.'); return }
+    setStatus(`✓ Switch updated for ${editSwitch.owner_key.trim()} (${editSwitch.owner_type}) — ${editSwitch.enabled ? 'ON' : 'OFF'}.`)
+    setEditSwitch(null)
+    loadSwitches()
+  }
+  // Delete exactly one switch row (two taps, in-page confirm).
+  // Past chats stay saved — only the switch row is removed, so the shop is OFF by default again.
+  const deleteSwitch = async (row) => {
+    const key = `${row.owner_type}:${row.owner_key}`
+    if (confirmDeleteSwitch !== key) { setConfirmDeleteSwitch(key); return }
+    setConfirmDeleteSwitch(null)
+    setError('')
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('shop_chat_switches')
+      .delete()
+      .eq('owner_type', row.owner_type)
+      .eq('owner_key', row.owner_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Delete did not happen — the switch row is still there. Nothing was changed.'); return }
+    if (editSwitch && editSwitch.orig_type === row.owner_type && editSwitch.orig_key === row.owner_key) setEditSwitch(null)
+    setStatus(`✓ Switch deleted for ${row.owner_key} (${row.owner_type}). Past chats stay saved — only the switch row is removed, so the shop is OFF by default again.`)
     loadSwitches()
   }
 
@@ -192,13 +256,39 @@ export default function AdminLiveChat() {
             <button type="submit">Save switch</button>
           </form>
 
+          {editSwitch && (
+          <form className="form-card wide" onSubmit={saveEditSwitch}>
+            <h3>Edit switch — {editSwitch.orig_key} ({editSwitch.orig_type})</h3>
+            <p className="hint">Changing the system or shop moves this switch to that shop — the old shop returns to OFF by default. Nothing else is touched.</p>
+            <div className="row">
+              <select value={editSwitch.owner_type} onChange={e => setEditSwitch({ ...editSwitch, owner_type: e.target.value })}>
+                {SYSTEM_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <input required placeholder="Shop name (slug)" value={editSwitch.owner_key} onChange={e => setEditSwitch({ ...editSwitch, owner_key: e.target.value })} />
+            </div>
+            <div className="row">
+              <input type="email" placeholder="Notify email — where visitor messages go" value={editSwitch.notify_email} onChange={e => setEditSwitch({ ...editSwitch, notify_email: e.target.value })} />
+            </div>
+            <div className="row">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input type="checkbox" checked={editSwitch.enabled} onChange={e => setEditSwitch({ ...editSwitch, enabled: e.target.checked })} />
+                Switch on
+              </label>
+            </div>
+            <div className="row">
+              <button type="submit" disabled={switchBusy}>Save changes</button>
+              <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => setEditSwitch(null)}>Cancel</button>
+            </div>
+          </form>
+          )}
+
           {switches === null && <div className="hero-card"><p>Loading switches...</p></div>}
           {switches !== null && switches.length === 0 && <p className="hint">No switches yet — every shop is OFF by default.</p>}
           {switches !== null && switches.length > 0 && (
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
               <table className="admin-table">
                 <thead>
-                  <tr><th>System</th><th>Shop</th><th>Notify email</th><th>Switch</th><th>Updated</th></tr>
+                  <tr><th>System</th><th>Shop</th><th>Notify email</th><th>Switch</th><th>Updated</th><th></th></tr>
                 </thead>
                 <tbody>
                   {shownSwitches.map(s => (
@@ -208,6 +298,10 @@ export default function AdminLiveChat() {
                       <td>{s.notify_email || ''}</td>
                       <td><Switch on={s.enabled} onToggle={v => toggleSwitch(s, v)} /></td>
                       <td>{fmtDate(s.updated_at)}</td>
+                      <td>
+                        <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => startEditSwitch(s)}>Edit</button>{' '}
+                        <button type="button" className="btn-mini btn-danger" disabled={switchBusy} onClick={() => deleteSwitch(s)}>{confirmDeleteSwitch === `${s.owner_type}:${s.owner_key}` ? 'Tap again to confirm' : 'Delete'}</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

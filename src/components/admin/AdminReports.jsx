@@ -61,6 +61,9 @@ export default function AdminReports() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [switchForm, setSwitchForm] = useState({ owner_type: 'diner', owner_key: '', enabled: false })
+  const [editSwitch, setEditSwitch] = useState(null) // { orig_type, orig_key, owner_type, owner_key, enabled }
+  const [confirmDeleteSwitch, setConfirmDeleteSwitch] = useState(null)
+  const [switchBusy, setSwitchBusy] = useState(false)
   const [search, setSearch] = useState('')
 
   const loadOrders = async () => {
@@ -103,6 +106,65 @@ export default function AdminReports() {
     if (err) { setStatus(''); setError(err.message); return }
     setStatus(`✓ Switch saved for ${switchForm.owner_key} (${switchForm.owner_type}) — ${switchForm.enabled ? 'ON' : 'OFF'}.`)
     setSwitchForm({ owner_type: 'diner', owner_key: '', enabled: false })
+    loadSwitches()
+  }
+
+
+  // Edit one switch row in place. The update is pinned to the
+  // row's ORIGINAL owner_type + owner_key, so it can only ever
+  // touch that exact row; changing the system/shop moves the
+  // switch to that shop (the old shop returns to OFF by default).
+  const startEditSwitch = (row) => {
+    setConfirmDeleteSwitch(null)
+    setEditSwitch({
+      orig_type: row.owner_type, orig_key: row.owner_key,
+      owner_type: row.owner_type, owner_key: row.owner_key,
+      enabled: !!row.enabled,
+    })
+  }
+  const saveEditSwitch = async (e) => {
+    e.preventDefault()
+    if (!editSwitch) return
+    setError('')
+    if (!editSwitch.owner_key.trim()) { setError('Shop name (slug) cannot be empty.'); return }
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('reports_switches')
+      .update({
+        owner_type: editSwitch.owner_type,
+        owner_key: editSwitch.owner_key.trim(),
+        enabled: editSwitch.enabled,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('owner_type', editSwitch.orig_type)
+      .eq('owner_key', editSwitch.orig_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Edit did not save — the switch row was not updated. Nothing was changed.'); return }
+    setStatus(`✓ Switch updated for ${editSwitch.owner_key.trim()} (${editSwitch.owner_type}) — ${editSwitch.enabled ? 'ON' : 'OFF'}.`)
+    setEditSwitch(null)
+    loadSwitches()
+  }
+  // Delete exactly one switch row (two taps, in-page confirm).
+  // Only the switch row is removed — the shop is OFF by default again.
+  const deleteSwitch = async (row) => {
+    const key = `${row.owner_type}:${row.owner_key}`
+    if (confirmDeleteSwitch !== key) { setConfirmDeleteSwitch(key); return }
+    setConfirmDeleteSwitch(null)
+    setError('')
+    setSwitchBusy(true)
+    const { data, error: err } = await supabase
+      .from('reports_switches')
+      .delete()
+      .eq('owner_type', row.owner_type)
+      .eq('owner_key', row.owner_key)
+      .select()
+    setSwitchBusy(false)
+    if (err) { setError(err.message); return }
+    if (!data || data.length !== 1) { setError('Delete did not happen — the switch row is still there. Nothing was changed.'); return }
+    if (editSwitch && editSwitch.orig_type === row.owner_type && editSwitch.orig_key === row.owner_key) setEditSwitch(null)
+    setStatus(`✓ Switch deleted for ${row.owner_key} (${row.owner_type}). Only the switch row is removed — the shop is OFF by default again.`)
     loadSwitches()
   }
 
@@ -184,13 +246,36 @@ export default function AdminReports() {
             <button type="submit">Save switch</button>
           </form>
 
+          {editSwitch && (
+          <form className="form-card wide" onSubmit={saveEditSwitch}>
+            <h3>Edit switch — {editSwitch.orig_key} ({editSwitch.orig_type})</h3>
+            <p className="hint">Changing the system or shop moves this switch to that shop — the old shop returns to OFF by default. Nothing else is touched.</p>
+            <div className="row">
+              <select value={editSwitch.owner_type} onChange={e => setEditSwitch({ ...editSwitch, owner_type: e.target.value })}>
+                {REPORTS_SYSTEM_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label} ({s.value})</option>)}
+              </select>
+              <input required placeholder="Shop name (slug)" value={editSwitch.owner_key} onChange={e => setEditSwitch({ ...editSwitch, owner_key: e.target.value })} />
+            </div>
+            <div className="row">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input type="checkbox" checked={editSwitch.enabled} onChange={e => setEditSwitch({ ...editSwitch, enabled: e.target.checked })} />
+                Switch on
+              </label>
+            </div>
+            <div className="row">
+              <button type="submit" disabled={switchBusy}>Save changes</button>
+              <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => setEditSwitch(null)}>Cancel</button>
+            </div>
+          </form>
+          )}
+
           {switches === null && <div className="hero-card"><p>Loading switches...</p></div>}
           {switches !== null && switches.length === 0 && <p className="hint">No switches yet — every shop is OFF by default.</p>}
           {switches !== null && shownSwitches.length > 0 && (
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
               <table className="admin-table">
                 <thead>
-                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Updated</th></tr>
+                  <tr><th>System</th><th>Shop</th><th>Switch</th><th>Updated</th><th></th></tr>
                 </thead>
                 <tbody>
                   {shownSwitches.map(s => (
@@ -199,6 +284,10 @@ export default function AdminReports() {
                       <td>{s.owner_key}</td>
                       <td><Switch on={s.enabled} onToggle={v => toggleSwitch(s, v)} /></td>
                       <td>{fmtDate(s.updated_at)}</td>
+                      <td>
+                        <button type="button" className="btn-mini" disabled={switchBusy} onClick={() => startEditSwitch(s)}>Edit</button>{' '}
+                        <button type="button" className="btn-mini btn-danger" disabled={switchBusy} onClick={() => deleteSwitch(s)}>{confirmDeleteSwitch === `${s.owner_type}:${s.owner_key}` ? 'Tap again to confirm' : 'Delete'}</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
