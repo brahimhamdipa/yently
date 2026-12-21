@@ -152,7 +152,7 @@ export default function ServicesPage({ go }) {
           When your business has outgrown spreadsheets, paper notebooks and off-the-shelf tools,
           we design and build the system your operation actually needs — bookings, orders, inventory,
           staff, customers, reports — shaped to the way you already work, and explained to you in plain words
-          from the first call to launch day.
+          from the first message to launch day.
         </p>
         <p style={{ display: 'inline-block', margin: 0, padding: '10px 22px', borderRadius: 999, background: 'linear-gradient(180deg, #f5c542, #e0a81e)', color: '#161d44', fontWeight: 800, fontSize: 16 }}>
           Fixed-price projects · From $5,000
@@ -246,7 +246,7 @@ export default function ServicesPage({ go }) {
         <h3>How it works</h3>
         <ol className="steps">
           <li><b>Tell us what you need.</b> Use the form at the bottom of this page. A few lines or a few pages, written or recorded — describe the problem the way you live it every day.</li>
-          <li><b>Free discovery call.</b> We talk, in plain language, about your business and what the system must do. We ask the questions; you just answer as the expert on your own operation. If we are not the right fit, we will tell you on this call — honestly and for free.</li>
+          <li><b>Free discovery, in writing.</b> Tell us in plain language — by the form below, a voice message, email or WhatsApp message — about your business and what the system must do. We ask the questions in writing; you just answer as the expert on your own operation. If we are not the right fit, we will tell you honestly and for free. No live calls needed.</li>
           <li><b>Written proposal.</b> Exactly what will be built, screen by screen, as one fixed price starting from $5,000, with a timeline and payment milestones. No work begins, and no money is due, until you approve this document.</li>
           <li><b>Built in stages, approved by you.</b> We build in stages and show you working screens at each one. You tap through them on your phone, ask for changes while they are still easy, and approve each stage before we move on. No big reveal at the end, no surprises.</li>
           <li><b>Launch and training.</b> We put the system live, move your existing data in where needed, and train your team until using it feels ordinary. Your customers get one clean link; your team gets logins that protect what each person should — and should not — see.</li>
@@ -298,7 +298,7 @@ export default function ServicesPage({ go }) {
         <p style={{ lineHeight: 1.65 }}><b>What will my project actually cost?</b><br />
           It depends on what it must do, and you will know before you commit: the written proposal gives one
           fixed price. Simple, focused systems sit near the starting level; larger operations cost more.
-          The discovery call and the proposal are free either way.</p>
+          The discovery and the proposal are free either way.</p>
         <p style={{ lineHeight: 1.65 }}><b>How long does it take?</b><br />
           The proposal states the timeline in weeks, stage by stage, before you sign anything.
           You see working screens throughout — progress you can tap, not promises you must trust.</p>
@@ -326,7 +326,7 @@ export default function ServicesPage({ go }) {
         <h3 style={{ color: '#f5c542' }}>If your project is at this level, we should talk</h3>
         <p style={{ lineHeight: 1.65, color: '#e7eaf6', maxWidth: 600, margin: '0 auto' }}>
           Tell us what your business needs, in your own words and your own language.
-          The discovery call is free, the proposal is free, and the price — starting from $5,000 —
+          The discovery is free, the proposal is free, and the price — starting from $5,000 —
           is fixed in writing before any work begins.
         </p>
       </div>
