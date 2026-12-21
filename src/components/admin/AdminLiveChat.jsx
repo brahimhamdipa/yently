@@ -91,12 +91,16 @@ function ShopSlugPicker({ id, ownerType, value, onChange, switches }) {
     supabase.from(src[0]).select(src[1]).order(src[1]).then(({ data, error }) => {
       if (!alive) return
       const real = error ? [] : (data || []).map(r => r[src[1]]).filter(Boolean)
-      setSlugs([...new Set([...real, ...fallback])].sort())
+      // Real shop list is authoritative when it loads: merging existing
+      // switch keys would hide a misspelled slug already on file (the
+      // demo-rentals bug) from the warning below. Fallback only if the
+      // shop fetch came back empty/errored.
+      setSlugs(real.length ? [...new Set(real)].sort() : fallback.sort())
     }, () => { if (alive) setSlugs(fallback.sort()) })
     return () => { alive = false }
   }, [ownerType]) // eslint-disable-line react-hooks/exhaustive-deps
   const typed = (value || '').trim()
-  const unknown = typed && slugs && !slugs.includes(typed)
+  const unknown = typed && slugs && !slugs.includes(typed) && !slugs.some(s => s.startsWith(typed))
   return (
     <>
       <input required list={id} placeholder="Shop — start typing to pick (e.g. demo-rental)" style={{ fontSize: 16 }} value={value} onChange={e => onChange(e.target.value)} />
