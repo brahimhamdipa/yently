@@ -60,6 +60,58 @@ function Switch({ on, disabled, onToggle }) {
   )
 }
 
+
+// Shop-picker: real shop slugs for the selected system, so a switch
+// is added by picking (demo-rental) instead of typing (demo-rentals).
+// Mapping verified from AdminAllPasses SHOP_OWNER_TYPE + its selects
+// (slug column on every shop table; Store slug is providersForm.f).
+const SHOP_SLUG_TABLES = {
+  diner: ['diner_restaurants', 'slug'], barbers: ['barbershop_shops', 'slug'],
+  pos: ['pos_stores', 'slug'], dealer: ['dealer_shops', 'slug'],
+  employee: ['employee_shops', 'slug'], bodyshop: ['bodyshop_shops', 'slug'],
+  houses: ['houses_shops', 'slug'], doctor: ['doctor_shops', 'slug'],
+  holiday: ['holiday_shops', 'slug'], rentals: ['rentals_shops', 'slug'],
+  laundry: ['laundry_shops', 'slug'], gym: ['gym_shops', 'slug'],
+  'kids-math': ['kids_math_shops', 'slug'], 'kids-english': ['kids_english_shops', 'slug'],
+  'kids-arabic': ['kids_arabic_shops', 'slug'], 'kids-french': ['kids_french_shops', 'slug'],
+  'kids-spanish': ['kids_spanish_shops', 'slug'], 'kids-science': ['kids_science_shops', 'slug'],
+  'kids-geography': ['kids_geography_shops', 'slug'], 'kids-coding': ['kids_coding_shops', 'slug'],
+  'kids-reading': ['kids_reading_shops', 'slug'], store: ['providersForm', 'f'],
+  // 'car-seller' has no shop table here: falls back to existing switch keys.
+}
+
+function ShopSlugPicker({ id, ownerType, value, onChange, switches }) {
+  const [slugs, setSlugs] = useState(null)
+  useEffect(() => {
+    let alive = true
+    setSlugs(null)
+    const src = SHOP_SLUG_TABLES[ownerType]
+    const fallback = [...new Set((switches || []).filter(s => s.owner_type === ownerType).map(s => s.owner_key).filter(Boolean))]
+    if (!src) { setSlugs(fallback.sort()); return }
+    supabase.from(src[0]).select(src[1]).order(src[1]).then(({ data, error }) => {
+      if (!alive) return
+      const real = error ? [] : (data || []).map(r => r[src[1]]).filter(Boolean)
+      setSlugs([...new Set([...real, ...fallback])].sort())
+    }, () => { if (alive) setSlugs(fallback.sort()) })
+    return () => { alive = false }
+  }, [ownerType]) // eslint-disable-line react-hooks/exhaustive-deps
+  const typed = (value || '').trim()
+  const unknown = typed && slugs && !slugs.includes(typed)
+  return (
+    <>
+      <input required list={id} placeholder="Shop — start typing to pick (e.g. demo-rental)" style={{ fontSize: 16 }} value={value} onChange={e => onChange(e.target.value)} />
+      <datalist id={id}>
+        {(slugs || []).map(s => <option key={s} value={s} />)}
+      </datalist>
+      {unknown && (
+        <p className="hint" style={{ color: '#b45309' }}>
+          ⚠️ “{typed}” is not a known shop for this system — check the spelling (pick from the list if you can). You can still save if the shop was just created.
+        </p>
+      )}
+    </>
+  )
+}
+
 export default function AdminDirectUpload() {
   const [view, setView] = useState('requests')
   const [requests, setRequests] = useState(null)
@@ -367,7 +419,7 @@ export default function AdminDirectUpload() {
               <select value={switchForm.owner_type} onChange={e => setSwitchForm({ ...switchForm, owner_type: e.target.value })}>
                 {SYSTEM_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
-              <input required placeholder="Shop name (slug, e.g. demo-restaurant)" value={switchForm.owner_key} onChange={e => setSwitchForm({ ...switchForm, owner_key: e.target.value })} />
+              <ShopSlugPicker id="shop-slugs-add" ownerType={switchForm.owner_type} value={switchForm.owner_key} switches={switches} onChange={v => setSwitchForm({ ...switchForm, owner_key: v })} />
             </div>
             <div className="row">
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -386,7 +438,7 @@ export default function AdminDirectUpload() {
               <select value={editSwitch.owner_type} onChange={e => setEditSwitch({ ...editSwitch, owner_type: e.target.value })}>
                 {SYSTEM_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
-              <input required placeholder="Shop name (slug)" value={editSwitch.owner_key} onChange={e => setEditSwitch({ ...editSwitch, owner_key: e.target.value })} />
+              <ShopSlugPicker id="shop-slugs-edit" ownerType={editSwitch.owner_type} value={editSwitch.owner_key} switches={switches} onChange={v => setEditSwitch({ ...editSwitch, owner_key: v })} />
             </div>
             <div className="row">
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
