@@ -6,8 +6,8 @@ import { supabase } from './supabaseClient'
 // email all show exactly the same agreement. Bump the version (and
 // the date) whenever the text changes — old signatures stay on the
 // version they signed.
-export const AGREEMENT_VERSION = 'v2'
-export const AGREEMENT_DATE = '2026-12-08'
+export const AGREEMENT_VERSION = 'v3'
+export const AGREEMENT_DATE = '2026-12-22'
 
 export const AGREEMENT_SECTIONS = [
   {
@@ -20,9 +20,10 @@ export const AGREEMENT_SECTIONS = [
   {
     title: '2. Prices and payment',
     body: [
-      'Prices are listed on yently.com and are in US dollars, per month or per year, per system or add-on. Yently may change any price, plan or feature at any time. A price change applies from your next payment — never to a month or year you have already paid for — and Yently will tell you before the new price applies.',
+      'Prices are listed on yently.com and are in US dollars, per month or per year, per system or add-on. Your price stays as agreed for the whole period you have paid for — it never changes in the middle of a paid month or year. If prices change in the future, Yently will tell you at least 30 days before, the new price applies only from your next renewal, and you can cancel free of charge any time before it takes effect.',
       'No payment is taken before Yently officially opens for payments. While Yently is not yet taking payments, your order is an expression of interest: Yently sets your page up, and payment starts when Yently begins collecting payments and tells you how to pay. If a payment method is ever needed, Yently will ask for it — Yently never takes money without telling you first.',
       'When payments have started, your amount is charged at the start of each month or year, for that month or year. Bundle discounts, free months and extra-student charges are as listed on the page where you ordered.',
+      'Prices do not include tax. If tax applies to your Yently service where you are, it is added as the law requires. Taxes on what you sell to your own customers — for example sales tax — are yours to collect and pay, as they are for any business.',
     ],
   },
   {
@@ -37,12 +38,14 @@ export const AGREEMENT_SECTIONS = [
     body: [
       'You can cancel any system or add-on at any time, free of charge — there is no cancellation fee and no minimum term. Tell Yently, or use the cancellation form on the order tracking page.',
       'When you cancel, your page stays live until the end of the period you have already paid for, and no further charges are made. The current month or year is not refunded unless Yently agrees otherwise. If you cancel during a free month, nothing is charged at all.',
+      'After your page goes offline, your records — orders, bookings, customers and the rest of your business data — stay available to you on request for 90 days, so you can ask Yently for a copy. After those 90 days, Yently may delete them.',
     ],
   },
   {
-    title: '5. Suspension and termination by Yently',
+    title: '5. If something goes wrong with use of a page',
     body: [
-      'Yently may suspend or terminate a system or add-on immediately, without a refund of the current month, if Yently reasonably believes there is suspicious activity, misuse, abuse, illegal content, content that harms others, spam, impersonation, non-payment, or use of the service in a way it was not built for. Yently may also suspend a page while an investigation is running.',
+      'Yently wants your page running and earning for you, so if something looks wrong — for example suspicious activity, misuse, spam, impersonation, or a missed payment — Yently will contact you first where possible and give you a chance to put it right.',
+      'Yently may suspend a page right away, without waiting, only where it reasonably believes there is illegal or harmful content, abuse that harms others, or a security risk to you, your customers or Yently. If a page is suspended, Yently will tell you why and what needs to happen for it to come back. If a service is ended because of misuse, the current month is not refunded.',
       'Yently may also end a service if the service itself is discontinued (see section 8). If Yently ends a service for a reason that is not your fault, Yently will tell you in advance where possible and will not charge you for any month after the service ends.',
     ],
   },
@@ -63,50 +66,82 @@ export const AGREEMENT_SECTIONS = [
   {
     title: '8. Changes to the service',
     body: [
-      'Yently may change, improve, suspend or discontinue any feature, page or system at any time — for example to fix a problem, meet a legal requirement, or replace an old feature with a better one. Yently will try to tell you in advance about a change that affects your page. If a feature you paid for is removed, Yently will offer a replacement or stop charging you for it.',
+      'Yently keeps improving your page — fixing problems, meeting legal requirements, and replacing old features with better ones. Small improvements can arrive at any time. For a bigger change that affects your page, Yently will tell you at least 30 days in advance where possible. If a feature you paid for is removed, Yently will offer a replacement or stop charging you for it.',
     ],
   },
   {
-    title: '9. No warranties',
+    title: '9. Keeping your page running',
     body: [
-      'Yently provides your page "as is" and "as available". Yently does not promise that the service will never go down, never have a bug, or fit every purpose. Yently will fix problems as quickly as it reasonably can, but does not guarantee uninterrupted or error-free service.',
+      'Yently works hard to keep your system running well, and if something breaks, Yently will fix it as quickly as it reasonably can. Like any online service, Yently cannot promise the page will never have a problem — no honest service can — but keeping your page up is the job, and it is treated that way.',
+      'Your information is stored safely as part of running the service. You can view and print your records at any time from your page, and you can ask Yently for a copy of your data whenever you like. It is your business data, not Yently\'s.',
     ],
   },
   {
-    title: '10. Limits on liability',
+    title: '10. If something causes you a loss',
     body: [
-      'To the fullest extent allowed by law, Yently\'s total liability to you for any claim about the service is limited to the amounts you actually paid to Yently in the 12 months before the claim. Yently is not liable for lost profits, lost sales, lost data or any indirect or consequential loss.',
-      'Nothing in this agreement limits liability that cannot be limited by law.',
+      'If Yently makes a mistake, Yently will put it right where it can. Where money is owed, Yently\'s total responsibility to you for any claim about the service is limited to the amounts you actually paid to Yently in the 12 months before the claim. Yently is not responsible for lost profits, lost sales or other indirect losses — for example, a busy day that went badly because a page was down.',
+      'Nothing in this agreement limits responsibility that cannot be limited by law.',
     ],
   },
   {
     title: '11. Data and privacy',
     body: [
       'Yently stores the information needed to run your page: your name, email, phone, your page\'s content, orders, bookings and messages. Yently uses it only to provide the service, to support you, and to contact you about your pages and payments. Yently does not sell your information.',
-      'Yently\'s administrators can access your shop data when providing support — for example to fix a problem, approve a change, or help you recover access. Your setup passwords are stored so Yently can help you; keep your own copies safe, and change them whenever someone who should not have them might.',
+      'Yently\'s administrators can access your shop data when helping you — for example to fix a problem, approve a change, or help you recover access if you are locked out. So that help is always possible, your setup passwords are kept where Yently support can reach them. You can change your passwords yourself at any time, and you should whenever someone who had them no longer needs them.',
       'You are responsible for the personal information you collect from your own customers and students on your page, and for handling it lawfully.',
     ],
   },
   {
-    title: '12. Support',
+    title: '12. Help and support',
     body: [
-      'Support is by email. Yently will answer as quickly as it reasonably can during its working hours. Yently does not promise a response time, and does not provide phone support unless it says so.',
+      'Every system comes with a complete guide — documents and PDF guides you can keep, and videos that show each step. If you still need help, message Yently by email or WhatsApp and Yently will answer as quickly as it reasonably can during its working hours.',
+      'Support is in writing and by guide and video, so you always have the answer saved where you can find it again. Live phone or video calls are not part of the service and are not promised.',
     ],
   },
   {
-    title: '13. Governing law',
+    title: '13. Card Payments',
+    body: [
+      'Card Payments lets you accept card payments from your customers, with or without a Yently system. There is no monthly fee for Card Payments. You pay one clear percentage per sale: 3.7% + 5¢ of each card sale, all-in — that is the whole charge for taking the card, with nothing added later.',
+      'When your card sales in a month pass $20,000, your rate drops to 3.45% + 5¢ from the following month, and stays at the lower rate while your monthly card sales stay above $20,000. This happens automatically — no contract, no asking.',
+      'Card readers are bought once, at the same price Yently pays: the mobile reader is $59, and the cellular-ready terminal is $299. If you want the terminal to work without WiFi — for example on a food truck — its built-in data is an optional $10 per month, only while you keep it on.',
+      'Your card money is paid into your bank account. The first payout takes about one to two weeks to reach your bank; after that, payouts arrive in about two business days.',
+      'Your bank details and ID are entered only with Stripe, the payment company that moves the money, on Stripe\'s secure pages. Yently never sees, asks for, or stores your bank account number or ID documents.',
+    ],
+  },
+  {
+    title: '14. Setup services',
+    body: [
+      'If you order done-for-you setup, Yently builds your page for you from the information you send through the setup form — your menu or price list, photos, hours and details. System setup is $149 one time ($249 for a large setup), Google presence setup is $199 one time, and both together are $299. The exact price is confirmed before you pay.',
+      'One round of corrections is included, so you can check everything and ask for fixes. After handover, the complete guide and message support in section 12 are yours as with every system.',
+    ],
+  },
+  {
+    title: '15. Custom Coding',
+    body: [
+      'Custom systems and software are built to order, with projects starting from $5,000. Before any work starts, you receive a written proposal with a fixed price for the agreed work — you can walk away owing nothing if the proposal does not suit you.',
+      'Payment is in stages as the work is built, and you approve each stage before the next one begins. What is built for you, what each stage includes, and the payment for each stage are set out in your proposal.',
+    ],
+  },
+  {
+    title: '16. Your Own Domain',
+    body: [
+      'With the Your Own Domain add-on, your page runs on a domain name chosen for your business. The domain is registered for your business and is yours: if you ever leave Yently, Yently will help transfer the domain to you or to your new provider, so your name and address on the internet stay with you.',
+    ],
+  },
+  {
+    title: '17. Governing law',
     body: [
       'This agreement is governed by the laws of the Commonwealth of Pennsylvania, United States of America. Any dispute about it will be handled in the courts of Pennsylvania.',
     ],
   },
   {
-    title: '14. Changes to these terms',
+    title: '18. Changes to these terms',
     body: [
-      'Yently may change these terms from time to time. The current version is always shown at yently.com/agreement, with its version and date. If you keep using your page after a change, that means you accept the new terms. If you do not accept a change, you may cancel under section 4.',
+      'Yently may update these terms from time to time. The current version is always shown at yently.com/agreement, with its version and date, and Yently will tell you about an important change before it applies to you. If you keep using your page after a change takes effect, that means you accept the new terms. If you do not accept a change, you may cancel under section 4.',
     ],
   },
   {
-    title: '15. Entire agreement',
+    title: '19. Entire agreement',
     body: [
       'This agreement, together with the order you placed, is the whole agreement between you and Yently about your pages. It replaces any earlier promises or understandings about them. If any part of this agreement cannot be enforced, the rest of it still applies.',
     ],
