@@ -6,7 +6,7 @@ import { supabase } from './supabaseClient'
 // email all show exactly the same agreement. Bump the version (and
 // the date) whenever the text changes — old signatures stay on the
 // version they signed.
-export const AGREEMENT_VERSION = 'v3'
+export const AGREEMENT_VERSION = 'v4'
 export const AGREEMENT_DATE = '2026-12-22'
 
 export const AGREEMENT_SECTIONS = [
@@ -20,7 +20,7 @@ export const AGREEMENT_SECTIONS = [
   {
     title: '2. Prices and payment',
     body: [
-      'Prices are listed on yently.com and are in US dollars, per month or per year, per system or add-on. Your price stays as agreed for the whole period you have paid for — it never changes in the middle of a paid month or year. If prices change in the future, Yently will tell you at least 30 days before, the new price applies only from your next renewal, and you can cancel free of charge any time before it takes effect.',
+      'Prices are listed on yently.com and are in US dollars, per month or per year, per system or add-on. Our promise: we intend to never raise your price. We built Yently to be the system you can rely on, not one that raises prices on you — your price stays as agreed for the whole period you have paid for, and it never changes in the middle of a paid month or year. If extreme costs ever force a change, it will be reasonable, Yently will tell you at least 3 months before, and the new price will apply only from your next renewal. You can cancel free of charge any time before it takes effect.',
       'No payment is taken before Yently officially opens for payments. While Yently is not yet taking payments, your order is an expression of interest: Yently sets your page up, and payment starts when Yently begins collecting payments and tells you how to pay. If a payment method is ever needed, Yently will ask for it — Yently never takes money without telling you first.',
       'When payments have started, your amount is charged at the start of each month or year, for that month or year. Bundle discounts, free months and extra-student charges are as listed on the page where you ordered.',
       'Prices do not include tax. If tax applies to your Yently service where you are, it is added as the law requires. Taxes on what you sell to your own customers — for example sales tax — are yours to collect and pay, as they are for any business.',
