@@ -81,7 +81,7 @@ export default function RestaurantsPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$40/month.</b> That's it — your page, your live kitchen, and your menu changes. No setup fee, no commission on your orders. First month free, cancel anytime.</p>
+        <p><b>$40/month.</b> That's it — your page, your live kitchen, and your menu changes. No setup fee, no commission on your orders. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your restaurant.</p>
       </div>
 

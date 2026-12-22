@@ -83,7 +83,7 @@ export default function HolidayPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$20/month.</b> That's it — your holiday rentals page, your properties, and your bookings. No setup fee, no commission on your stays. First month free, cancel anytime.</p>
+        <p><b>$20/month.</b> That's it — your holiday rentals page, your properties, and your bookings. No setup fee, no commission on your stays. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your holiday rentals page.</p>
       </div>
 

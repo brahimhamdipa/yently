@@ -80,7 +80,7 @@ export default function HousesPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$20/month.</b> That's it — your houses page, your listings, and your inquiries. No setup fee, no commission on your sales. First month free, cancel anytime.</p>
+        <p><b>$20/month.</b> That's it — your houses page, your listings, and your inquiries. No setup fee, no commission on your sales. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your houses page.</p>
       </div>
 

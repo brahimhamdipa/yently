@@ -128,6 +128,7 @@ export default function BusinessSystemsPage({ go }) {
         <h2 style={{ color: '#fff' }}>🏢 Business Systems</h2>
         <p style={{ fontSize: 18, color: '#f5c542' }}>Everything your business runs on, in one place.</p>
         <p>We build it, host it, and keep it running — you just use it. First month free on every business system. No setup fee.</p>
+        <p style={{ color: '#f5c542' }}>Our promise: we intend to never raise your price. No quiet increases, ever — and if extreme costs ever forced a change, you'd hear from us at least 3 months before, with free cancellation before it applies.</p>
       </div>
 
       <div className="hero-card">

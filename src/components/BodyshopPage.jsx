@@ -85,7 +85,7 @@ export default function BodyshopPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$20/month.</b> That's it — your bodyshop page, your estimates, and your jobs. No setup fee, no commission on your work. First month free, cancel anytime.</p>
+        <p><b>$20/month.</b> That's it — your bodyshop page, your estimates, and your jobs. No setup fee, no commission on your work. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your bodyshop.</p>
       </div>
 

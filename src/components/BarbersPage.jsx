@@ -79,7 +79,7 @@ export default function BarbersPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$20/month.</b> That's it — your booking page, live queue, and stopwatch. No setup fee, no commission on your bookings. First month free, cancel anytime.</p>
+        <p><b>$20/month.</b> That's it — your booking page, live queue, and stopwatch. No setup fee, no commission on your bookings. First month free, cancel anytime. And we intend to never raise your price.</p>
       </div>
 
       <div className="hero-card" style={{ textAlign: 'center' }}>

@@ -35,6 +35,10 @@ const FAQ_SECTIONS = [
         q: 'Are there setup fees or commissions?',
         a: 'No setup fee, and no commission on what you sell — ever. You pay the monthly price of the plan you pick, and what your customers pay you is yours.',
       },
+      {
+        q: 'Will my price go up later?',
+        a: 'Our intention is no. We built Yently to be the system you can rely on, not one that raises prices on you. If extreme costs ever forced a change, it would be reasonable, we would tell you at least 3 months before, it would only apply from your next renewal, and you could cancel free at any time before then.',
+      },
     ],
   },
   {
