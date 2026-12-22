@@ -312,6 +312,9 @@ export default function BusinessCartPage({ go }) {
             )}
             <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginTop: 12 }}>
               <h4 style={{ marginTop: 0 }}>Customer Agreement</h4>
+              <p style={{ margin: '0 0 10px', fontSize: 14, lineHeight: 1.5 }}>
+                <b>In short:</b> cancel anytime free · we intend to never raise your price · your business data is yours. The full agreement is below.
+              </p>
               <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #e5e7eb', borderRadius: 6, padding: 10, background: '#fff' }}>
                 <AgreementText />
               </div>
