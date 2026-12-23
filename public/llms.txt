@@ -1,10 +1,10 @@
 # Yently
 
-> Yently — "Everything you need, gently in one place." Yently builds, hosts, and runs websites and systems for small businesses, plus cars for sale, flight bookings, and shopping from local stores, all in one place. Yently officially opens in 2027: prices below are listed prices, and orders placed before launch are expressions of interest — no payment is taken and nothing is sold yet. All prices are per month in US dollars, with no setup fee and no commission on what a business sells.
+> Yently — "Everything you need, gently in one place." Yently builds, hosts, and runs websites and systems for small businesses, plus cars for sale, flight bookings, and shopping from local stores, all in one place. Yently officially opens in 2027: prices below are listed prices, and orders placed before launch are expressions of interest — no payment is taken and nothing is sold yet. All prices are per month in US dollars, with no required setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate.
 
 Yently is a single-page website at https://yently.com/ — the Systems, Shop, Cars, Flights, and Yently Kids pages are sections of that one page, not separate URLs. The pages that do have their own URLs are the home page, order tracking, the live-chat demo, and Direct Upload (listed under Optional below). Every system and subject also has a step-by-step guide (PDF) and a short guide video, which are the link targets below.
 
-Pricing rules: the first month is free on every business system and add-on except Yently Kids, which has no free month. Bundle discount, applied automatically with no code: 2 plans 10% off, 3 plans 15% off, 4 or more plans 20% off. Add-ons and Yently Kids subjects count toward the bundle. Cancellation is free, any time.
+Pricing rules: the first month is free on every business system, add-on, and the Yently Kids bundle. No required setup fee. Bundle discount, applied automatically with no code: 2 plans 10% off, 3 plans 15% off, 4 or more plans 20% off. Add-ons and the Yently Kids bundle count toward the bundle. Cancellation is free, any time.
 
 For the full reference — every service, price, and detail — see llms-full.txt. For the same catalog as machine-readable JSON, see ai.json. Structured data (JSON-LD) with the same prices is embedded in the home page.
 
@@ -12,7 +12,7 @@ For the full reference — every service, price, and detail — see llms-full.tx
 
 - [Restaurant — $40/month](https://yently.com/guides/restaurant-guide.pdf): Your own ordering page — menu, live kitchen, and orders. First month free.
 - [POS — $50/month](https://yently.com/guides/pos-guide.pdf): Your own point-of-sale register — stock, sales, and receipts. First month free.
-- [Barber — $15/month](https://yently.com/guides/barber-guide.pdf): Your own barbershop booking page — live queue and a stopwatch for every cut. First month free.
+- [Barber — $20/month](https://yently.com/guides/barber-guide.pdf): Your own barbershop booking page — live queue and a stopwatch for every cut. First month free.
 - [Dealer — $20/month](https://yently.com/guides/dealer-guide.pdf): Your own dealer website — vehicles, test drives, and trade-ins. First month free.
 - [Employee — $20/month](https://yently.com/guides/employee-guide.pdf): Your own employee time page — log time and keep records. First month free.
 - [Bodyshop — $20/month](https://yently.com/guides/bodyshop-guide.pdf): Your own bodyshop page — estimates, jobs, and loan cars. First month free.
@@ -28,29 +28,31 @@ For the full reference — every service, price, and detail — see llms-full.tx
 
 - [TV Gallery — $2/month](https://yently.com/guides/addons-guide.pdf): Your pictures on a TV screen — slideshow and one-picture display. First month free. Live demo: https://yently.com/demo-tv-gallery
 - [Live Chat — $3/month](https://yently.com/guides/addons-guide.pdf): A chat bubble on your website — every message to your email. First month free. Live demo: https://yently.com/demo-live-chat
-- [Clean Link — $2/month](https://yently.com/guides/addons-guide.pdf): Your shop at a clean address — yently.com/your-name. First month free.
+- [Clean Link — $5/month](https://yently.com/guides/addons-guide.pdf): Your shop at a clean address — yently.com/your-name. First month free.
 - [Direct Upload — $5/month](https://yently.com/direct-upload): Your uploads go live straight away — no waiting for approval. First month free.
+- [Reports — $5/month](https://yently.com/): Reports for your page — sales and activity, by date, printable. First month free.
+- [Remove Branding — $5/month](https://yently.com/): Remove the Yently banners from your page — your business name only. First month free.
 
 ## Yently Kids
 
-Every subject is $5/month for your first 3 students, +$1/month for each extra student. No free month. Cancel free, any time. All 9 subjects together: $45/month list, $36/month with the 20% bundle discount.
+All 9 subjects together in one bundle: $5/month or $50/year for your first 3 students, +$1/month for each extra student. First month free. Cancel free, any time.
 
-- [Kids Math — $5/month](https://yently.com/guides/kids-math-guide.pdf): Four games — adding, taking away, multiplying, and dividing — by level.
-- [Kids English — $5/month](https://yently.com/guides/kids-english-guide.pdf): Spell it, pick the word, and what does it mean? — from your own word list.
-- [Kids Arabic — $5/month](https://yently.com/guides/kids-arabic-guide.pdf): Letters, words, and numbers in Arabic — right-to-left, big and clear.
-- [Kids French — $5/month](https://yently.com/guides/kids-french-guide.pdf): French words and meanings — spell them, pick them, know them.
-- [Kids Spanish — $5/month](https://yently.com/guides/kids-spanish-guide.pdf): Spanish words and meanings — spell them, pick them, know them.
-- [Kids Science — $5/month](https://yently.com/guides/kids-science-guide.pdf): Quizzes by topic — animals, space, the human body, and more.
-- [Kids Geography — $5/month](https://yently.com/guides/kids-geography-guide.pdf): Countries, capitals, and flags — a quiz that travels the world.
-- [Kids Coding — $5/month](https://yently.com/guides/kids-coding-guide.pdf): Build a program from blocks and watch the robot run it.
-- [Kids Reading — $5/month](https://yently.com/guides/kids-reading-guide.pdf): A bookshelf of your own — pick a book, read it, finish it.
+- [Kids Math — included in the bundle](https://yently.com/guides/kids-math-guide.pdf): Four games — adding, taking away, multiplying, and dividing — by level.
+- [Kids English — included in the bundle](https://yently.com/guides/kids-english-guide.pdf): Spell it, pick the word, and what does it mean? — from your own word list.
+- [Kids Arabic — included in the bundle](https://yently.com/guides/kids-arabic-guide.pdf): Letters, words, and numbers in Arabic — right-to-left, big and clear.
+- [Kids French — included in the bundle](https://yently.com/guides/kids-french-guide.pdf): French words and meanings — spell them, pick them, know them.
+- [Kids Spanish — included in the bundle](https://yently.com/guides/kids-spanish-guide.pdf): Spanish words and meanings — spell them, pick them, know them.
+- [Kids Science — included in the bundle](https://yently.com/guides/kids-science-guide.pdf): Quizzes by topic — animals, space, the human body, and more.
+- [Kids Geography — included in the bundle](https://yently.com/guides/kids-geography-guide.pdf): Countries, capitals, and flags — a quiz that travels the world.
+- [Kids Coding — included in the bundle](https://yently.com/guides/kids-coding-guide.pdf): Build a program from blocks and watch the robot run it.
+- [Kids Reading — included in the bundle](https://yently.com/guides/kids-reading-guide.pdf): A bookshelf of your own — pick a book, read it, finish it.
 - [Books for Kids — coming soon](https://yently.com/): Real books delivered to your door — starting in the US first. See the home page under Yently Kids.
 
 ## Shop, Cars, Flights
 
 - [Yently Shop](https://yently.com/): Virtual stores for now — snacks and lunches delivered straight to workplaces. Order today, everything arrives early tomorrow morning in the company's delivery window. Browse products from local stores, with delivery or pickup in covered areas. See the home page under Shop.
 - [Yently Cars](https://yently.com/): Browse cars for sale — every listing shows real photos, mileage, and price. Selling? Send your car and get an instant offer. See the home page under Cars.
-- [Yently Flights](https://yently.com/): 1) Ask for a free flight estimation. 2) We check the price fast, ideally while still talking. 3) Agree the price, then reserve — every traveler's name must match their passport exactly. 4) Pay Flight the exact agreed amount, then confirmation and receipt by email. See the home page under Flights.
+- [Yently Flights](https://yently.com/): 1) Ask for a free flight estimation. 2) We check the price fast and reply by message. 3) Agree the price, then reserve — every traveler's name must match their passport exactly. 4) Pay Flight the exact agreed amount, then confirmation and receipt by email. See the home page under Flights.
 
 ## Guide videos
 
@@ -89,3 +91,5 @@ Every subject is $5/month for your first 3 students, +$1/month for each extra st
 - [Live chat demo](https://yently.com/demo-live-chat): Try the Live Chat add-on on a demo café page.
 - [TV Gallery demo](https://yently.com/demo-tv-gallery): The TV Gallery add-on, fullscreen.
 - [Direct Upload](https://yently.com/direct-upload): The Direct Upload add-on — $5/month, first month free.
+
+Last updated: 2026-12-23.

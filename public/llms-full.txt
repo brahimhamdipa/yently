@@ -18,9 +18,9 @@ Yently officially opens in 2027. Until then, Yently is not selling anything and 
 ## Pricing rules (apply to everything below)
 
 - All prices are per month in US dollars (USD).
-- No setup fee. No commission on what a business sells — ever.
-- First month free on every business system and add-on, except Yently Kids, which has no free month.
-- Bundle discount, applied automatically with no code: 2 plans 10% off, 3 plans 15% off, 4 or more plans 20% off. Add-ons and Yently Kids subjects count toward the bundle. Example: Restaurant $40 + POS $50 is $90 list — with 10% off, $81/month.
+- No required setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate.
+- First month free on every business system, add-on, and the Yently Kids bundle.
+- Bundle discount, applied automatically with no code: 2 plans 10% off, 3 plans 15% off, 4 or more plans 20% off. Add-ons and the Yently Kids bundle count toward the bundle. Example: Restaurant $40 + POS $50 is $90 list — with 10% off, $81/month.
 - Cancellation is free, any time.
 - Every plan is bought once per business (one of each plan maximum); a plan's order keeps its list price, and the bundle discount shows on the total.
 
@@ -32,7 +32,7 @@ Each system is a website page Yently builds, hosts, and keeps running for a busi
 |---|---|---|---|---|---|
 | Restaurant | $40 | Free | Your own ordering page — menu, live kitchen screen, and orders | https://yently.com/guides/restaurant-guide.pdf | https://yently.com/videos/restaurant-guide.mp4 (2:19) |
 | POS | $50 | Free | Your own point-of-sale register — stock, sales, and receipts | https://yently.com/guides/pos-guide.pdf | https://yently.com/videos/pos-guide.mp4 (2:04) |
-| Barber | $15 | Free | Your own barbershop booking page — live queue (Serving Now) and a stopwatch for every cut | https://yently.com/guides/barber-guide.pdf | https://yently.com/videos/barber-guide.mp4 (2:16) |
+| Barber | $20 | Free | Your own barbershop booking page — live queue (Serving Now) and a stopwatch for every cut | https://yently.com/guides/barber-guide.pdf | https://yently.com/videos/barber-guide.mp4 (2:16) |
 | Dealer | $20 | Free | Your own dealer website — vehicles with photos, test drives, and trade-ins, plus a finance calculator | https://yently.com/guides/dealer-guide.pdf | https://yently.com/videos/dealer-guide.mp4 (1:59) |
 | Employee | $20 | Free | Your own employee time page — staff list, log time, and records | https://yently.com/guides/employee-guide.pdf | https://yently.com/videos/employee-guide.mp4 (2:07) |
 | Bodyshop | $20 | Free | Your own bodyshop page — customers, estimates, jobs, and loan cars | https://yently.com/guides/bodyshop-guide.pdf | https://yently.com/videos/bodyshop-guide.mp4 (2:09) |
@@ -52,30 +52,30 @@ Add-ons work with any system — or on their own.
 |---|---|---|---|
 | TV Gallery | $2 | Free | Your pictures on a TV screen — slideshow and one-picture display. Live demo: https://yently.com/demo-tv-gallery |
 | Live Chat | $3 | Free | A chat bubble on your website — every visitor message goes to your email, and you answer from your Setup page. Live demo: https://yently.com/demo-live-chat |
-| Clean Link | $2 | Free | Your shop at a clean address — yently.com/your-name — instead of a long link. |
+| Clean Link | $5 | Free | Your shop at a clean address — yently.com/your-name — instead of a long link. |
 | Direct Upload | $5 | Free | Your uploads go live straight away — no waiting for Yently to approve them. Request it at https://yently.com/direct-upload |
+| Reports | $5 | Free | Reports for your page — sales and activity, by date, printable. |
+| Remove Branding | $5 | Free | Remove the Yently banners from your page — your business name only. |
 
 The add-ons are also explained together in one video (https://yently.com/videos/addons-guide.mp4, 2:15) and one guide (https://yently.com/guides/addons-guide.pdf).
 
 ## Yently Kids
 
-Yently Kids gives a school its own learning page per subject, at yently.com/kids-math, /kids-english, and so on (one link per school). The teacher sets up the school's own word lists, topics, and students; students play games and keep scores.
+Yently Kids is one bundle with all 9 subjects. The teacher sets up the school's own word lists, topics, and students; students play games and keep scores.
 
-Pricing: $5/month per subject for your first 3 students, +$1/month for each extra student. No free month. Cancel free, any time. Extra students are picked at checkout, and the school can add students up to the number paid for — new students go live straight away. Each student can have a 4-digit PIN, and only a student's best score is kept.
+Pricing: all 9 subjects together in one bundle for $5/month or $50/year for your first 3 students, +$1/month for each extra student. First month free. Cancel free, any time. Extra students are picked at checkout, and the school can add students up to the number paid for — new students go live straight away. Each student can have a 4-digit PIN, and only a student's best score is kept.
 
-All 9 subjects together: $45/month list, $36/month with the 20% bundle discount.
-
-| Subject | Price/month | What it includes | Guide (PDF) | Video |
+| Subject | Included | What it includes | Guide (PDF) | Video |
 |---|---|---|---|---|
-| Math | $5 | Four games — adding, taking away, multiplying, and dividing — by level, plus word problems | https://yently.com/guides/kids-math-guide.pdf | https://yently.com/videos/kids-math-guide.mp4 (1:28) |
-| English | $5 | Spell it, pick the word, and what does it mean? — from your own word list | https://yently.com/guides/kids-english-guide.pdf | https://yently.com/videos/kids-english-guide.mp4 (1:34) |
-| Arabic | $5 | Letters, words, and numbers in Arabic — right-to-left, big and clear; words carry harakat | https://yently.com/guides/kids-arabic-guide.pdf | https://yently.com/videos/kids-arabic-guide.mp4 (1:36) |
-| French | $5 | French words and meanings — spell them, pick them, know them | https://yently.com/guides/kids-french-guide.pdf | https://yently.com/videos/kids-french-guide.mp4 (1:28) |
-| Spanish | $5 | Spanish words and meanings — spell them, pick them, know them | https://yently.com/guides/kids-spanish-guide.pdf | https://yently.com/videos/kids-spanish-guide.mp4 (1:40) |
-| Science | $5 | Quizzes by topic — animals, space, the human body, and more | https://yently.com/guides/kids-science-guide.pdf | https://yently.com/videos/kids-science-guide.mp4 (1:49) |
-| Geography | $5 | Countries, capitals, and flags — a quiz that travels the world | https://yently.com/guides/kids-geography-guide.pdf | https://yently.com/videos/kids-geography-guide.mp4 (1:41) |
-| Coding | $5 | Build a program from blocks and watch the robot run it | https://yently.com/guides/kids-coding-guide.pdf | https://yently.com/videos/kids-coding-guide.mp4 (1:35) |
-| Reading | $5 | A bookshelf of your own — pick a book, read it, finish it | https://yently.com/guides/kids-reading-guide.pdf | https://yently.com/videos/kids-reading-guide.mp4 (1:31) |
+| Math | Included in the bundle | Four games — adding, taking away, multiplying, and dividing — by level, plus word problems | https://yently.com/guides/kids-math-guide.pdf | https://yently.com/videos/kids-math-guide.mp4 (1:28) |
+| English | Included in the bundle | Spell it, pick the word, and what does it mean? — from your own word list | https://yently.com/guides/kids-english-guide.pdf | https://yently.com/videos/kids-english-guide.mp4 (1:34) |
+| Arabic | Included in the bundle | Letters, words, and numbers in Arabic — right-to-left, big and clear; words carry harakat | https://yently.com/guides/kids-arabic-guide.pdf | https://yently.com/videos/kids-arabic-guide.mp4 (1:36) |
+| French | Included in the bundle | French words and meanings — spell them, pick them, know them | https://yently.com/guides/kids-french-guide.pdf | https://yently.com/videos/kids-french-guide.mp4 (1:28) |
+| Spanish | Included in the bundle | Spanish words and meanings — spell them, pick them, know them | https://yently.com/guides/kids-spanish-guide.pdf | https://yently.com/videos/kids-spanish-guide.mp4 (1:40) |
+| Science | Included in the bundle | Quizzes by topic — animals, space, the human body, and more | https://yently.com/guides/kids-science-guide.pdf | https://yently.com/videos/kids-science-guide.mp4 (1:49) |
+| Geography | Included in the bundle | Countries, capitals, and flags — a quiz that travels the world | https://yently.com/guides/kids-geography-guide.pdf | https://yently.com/videos/kids-geography-guide.mp4 (1:41) |
+| Coding | Included in the bundle | Build a program from blocks and watch the robot run it | https://yently.com/guides/kids-coding-guide.pdf | https://yently.com/videos/kids-coding-guide.mp4 (1:35) |
+| Reading | Included in the bundle | A bookshelf of your own — pick a book, read it, finish it | https://yently.com/guides/kids-reading-guide.pdf | https://yently.com/videos/kids-reading-guide.mp4 (1:31) |
 
 Books for Kids is coming soon: real books delivered to your door, starting in the US first.
 
@@ -93,8 +93,8 @@ Browse cars for sale — every listing shows real photos, mileage, and price. Fo
 
 Flights work in four steps, in one conversation:
 
-1. Ask for an estimation — free. Tell Yently where you're flying, when, and who's going, with the form, or by chat, call, text, WhatsApp, or email.
-2. We check the price — fast. Prices can change in minutes, so the check happens while you're still talking, ideally in the chat or on the call.
+1. Ask for an estimation — free. Tell Yently where you're flying, when, and who's going, with the form, or by chat, text, WhatsApp, or email.
+2. We check the price — fast. Prices can change in minutes, so the check happens while you're still messaging, ideally in the chat.
 3. Agree the price, then reserve. Fill in the Flight Reservation form. Every traveler's name must match their passport exactly — airlines won't accept a different spelling.
 4. Pay Flight the exact agreed amount — no more, no less. Then confirmation and receipt arrive by email.
 
@@ -128,4 +128,4 @@ Machine-readable files:
 - https://yently.com/sitemap.xml — every indexable page and guide
 - https://yently.com/robots.txt — crawler rules, including AI crawlers
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-23.
