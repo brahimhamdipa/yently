@@ -134,7 +134,7 @@ export default function ReportsPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$5/month.</b> That&apos;s it — Reports, for one page. No setup fee. First month free, cancel anytime.</p>
+        <p><b>$5/month.</b> That&apos;s it — Reports, for one page. No setup fee. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Free for the rest of this month — the $5/month starts with your next payment.</p>
       </div>
 

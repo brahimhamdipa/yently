@@ -70,7 +70,7 @@ export default function KidsHubPage({ go }) {
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🧒 Yently Kids</h2>
         <p style={{ fontSize: 18, color: '#fff' }}>Learning that feels like play.</p>
-        <p>Nine subjects, one login — we build it, host it, and keep it running. <b style={{ color: '#f5c542' }}>$5/month or $50/year for all 9 subjects</b> (first 3 kids included, +$1/month or +$10/year for each extra kid). First month free. Cancel free, any time.</p>
+        <p>Nine subjects, one login — we build it, host it, and keep it running. <b style={{ color: '#f5c542' }}>$5/month or $50/year for all 9 subjects</b> (first 3 kids included, +$1/month or +$10/year for each extra kid). First month free. Cancel free, any time. And we intend to never raise your price.</p>
       </div>
 
       <div className="hero-card">

@@ -138,7 +138,7 @@ export default function DirectUploadPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$5/month.</b> That's it — Direct Upload, for one store or school. No setup fee. First month free, cancel anytime.</p>
+        <p><b>$5/month.</b> That's it — Direct Upload, for one store or school. No setup fee. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Free for the rest of this month — the $5/month starts with your next payment.</p>
       </div>
 

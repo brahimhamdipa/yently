@@ -96,7 +96,7 @@ export default function KidsEnglishPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$5/month or $50/year for all 9 subjects — first 3 students included, +$1/month or +$10/year for each extra student. First month free.</b> Cancel free, any time.</p>
+        <p><b>$5/month or $50/year for all 9 subjects — first 3 students included, +$1/month or +$10/year for each extra student. First month free.</b> Cancel free, any time. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your Yently Kids Bundle.</p>
       </div>
 

@@ -131,7 +131,7 @@ export default function LiveChatPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$3/month.</b> That's it — the chat bubble on your website, your business name on it, and every message to your email. No setup fee. First month free, cancel anytime.</p>
+        <p><b>$3/month.</b> That's it — the chat bubble on your website, your business name on it, and every message to your email. No setup fee. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Free for the rest of this month — the $3/month starts with your next payment.</p>
       </div>
 

@@ -240,7 +240,7 @@ export default function CleanLinkPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>Clean Link — $5/month.</b> That's it — your clean link, for one shop. No setup fee, no charge per click. First month free, cancel anytime.</p>
+        <p><b>Clean Link — $5/month.</b> That's it — your clean link, for one shop. No setup fee, no charge per click. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p>Golden Link ($10/month) and Your Own Domain ($20/month) are coming soon — same first month free when they launch.</p>
         <p className="hint">Free for the rest of this month — the $5/month starts with your next payment.</p>
       </div>
