@@ -49,7 +49,7 @@ export default function RentalsPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🚗 Your cars, rented online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own car rental page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own car rental page for $20/month. No apps, no hardware, no commission on your rentals.</p>
         <p>Customers browse your cars, pick their dates, choose a driver or drive themselves — and you see every booking the moment it comes in.</p>
       </div>
 
@@ -69,7 +69,7 @@ export default function RentalsPage({ go }) {
           <li><b>Your cars, your control</b> — add, edit, and delete cars and drivers yourself in Setup; they go live right away. Change the company details and send them for approval.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Bookings.</li>
           <li><b>Pay at pickup</b> — nothing is charged online. Customers pay when they collect the car.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for customers to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for customers to install.</li>
         </ul>
       </div>
 

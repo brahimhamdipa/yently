@@ -47,7 +47,7 @@ export default function RestaurantsPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🍽️ Your restaurant, taking orders online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own ordering page for $40/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own ordering page for $40/month. No apps, no hardware, no commission on your orders.</p>
         <p>Guests see the menu on their phones — but they can't order. Ordering is for your staff, with one shared employee password. Orders appear in your kitchen as they come — on every phone at once.</p>
       </div>
 
@@ -65,7 +65,7 @@ export default function RestaurantsPage({ go }) {
           <li><b>A live kitchen screen</b> — orders from your staff's phones appear in the kitchen by themselves, no refresh. Tick dishes as they're cooked, fulfil orders when they're done.</li>
           <li><b>Two passwords</b> — your own login for Setup, and one shared employee password for ordering, the kitchen, and receipts. Guests see the menu; only your staff can order.</li>
           <li><b>Your menu, your control</b> — change dishes and prices yourself, send the new menu for approval, and it's live right away.</li>
-          <li><b>No commission, ever</b> — you keep everything you sell. No hardware to buy, no app for guests to install — it works on the phones you already have.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for guests to install — it works on the phones you already have.</li>
           <li><b>Receipts for customers</b> — every order can be shown and printed, right from the customer's phone.</li>
         </ul>
       </div>

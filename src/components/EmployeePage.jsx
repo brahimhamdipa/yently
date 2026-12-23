@@ -49,7 +49,7 @@ export default function EmployeePage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>⏰ Your team, clocked in online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own employee time page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own employee time page for $20/month. No apps, no hardware, no commission on your orders.</p>
         <p>Your employees log their time from any phone — clock in, clock out, and every hour is recorded for the whole team to see.</p>
       </div>
 
@@ -69,7 +69,7 @@ export default function EmployeePage({ go }) {
           <li><b>Shared records the whole team sees</b> — every log in one place, no refresh.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Log Time and Records.</li>
           <li><b>Your team, your control</b> — add, edit and delete employees yourself in Setup; they go live right away. Change the business details and send them for approval.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for your employees to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for your employees to install.</li>
         </ul>
       </div>
 
@@ -84,7 +84,7 @@ export default function EmployeePage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>$20/month.</b> That's it — your employee page, your time logs, and your records. No setup fee, no commission. First month free, cancel anytime. And we intend to never raise your price.</p>
+        <p><b>$20/month.</b> That's it — your employee page, your time logs, and your records. No setup fee, no commission on your orders. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Send your request below and Yently will be in touch to set up your employee time page.</p>
       </div>
 

@@ -122,7 +122,7 @@ export default function FlightSection({ go }) {
           </label>
           <label className="check"><input type="checkbox" checked={form.direct_only} onChange={e => set('direct_only', e.target.checked)} /> Direct flights only</label>
         </div>
-        {tripType === 'Multi City' && <p className="hint">Multi-city: add your extra legs in the notes after submitting — our expert will call you.</p>}
+        {tripType === 'Multi City' && <p className="hint">Multi-city: add your extra legs in the notes after submitting — our expert will message you back.</p>}
         <div className="row">
           <input required placeholder="Full name" value={form.name} onChange={e => set('name', e.target.value)} />
           <input required placeholder="Email" type="email" value={form.email} onChange={e => set('email', e.target.value)} />
@@ -130,7 +130,7 @@ export default function FlightSection({ go }) {
         </div>
         <textarea placeholder="Message — anything else we should know?" value={form.message} onChange={e => set('message', e.target.value)} />
         <button type="submit">Request Estimation</button>
-        <p className="hint">Prefer to book over call? Our U.S.-based experts are available 24x7x365. Every request is emailed to our team instantly.</p>
+        <p className="hint">Prefer to book by message? Chat, text, WhatsApp message or email us — every request is emailed to our team instantly, and we reply in writing.</p>
       </form>
       {status && <p className="status">{status}</p>}
     </div>

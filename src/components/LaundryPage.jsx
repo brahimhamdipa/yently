@@ -45,7 +45,7 @@ export default function LaundryPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🧺 Your laundry, ordered online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own laundry page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own laundry page for $20/month. No apps, no hardware, no commission on your orders.</p>
         <p>Customers browse your services and prices, order online, pick pickup or delivery — and you see every order the moment it comes in.</p>
       </div>
 
@@ -65,7 +65,7 @@ export default function LaundryPage({ go }) {
           <li><b>Your services, your control</b> — add, edit, and delete services and prices yourself in Setup; they go live right away. Change the laundry details and send them for approval.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Orders.</li>
           <li><b>Pay on pickup or delivery</b> — nothing is charged online. Customers pay when they collect their laundry or when it arrives.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for customers to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for customers to install.</li>
         </ul>
       </div>
 

@@ -47,7 +47,7 @@ export default function PosPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🧾 Your store's point of sale</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own register for $50/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own register for $50/month. No apps, no hardware, no commission on your sales.</p>
         <p>Ring up sales from any phone. Stock drops by itself, receipts are kept, and the till works on the phones you already have.</p>
       </div>
 
@@ -66,7 +66,7 @@ export default function PosPage({ go }) {
           <li><b>Receipts, kept</b> — every sale is saved with its reference, items, and totals. Void a sale and the stock goes back.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your cashiers for Sell and Receipts.</li>
           <li><b>Your items, your control</b> — add, edit, and delete items yourself in Setup; they go live right away. Change the store details and send them for approval.</li>
-          <li><b>No commission, ever</b> — you keep everything you sell. No hardware to buy, no app for staff to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for staff to install.</li>
         </ul>
       </div>
 

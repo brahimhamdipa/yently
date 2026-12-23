@@ -19,13 +19,13 @@ export default function FlightsHubPage({ go }) {
         <h3>How it works</h3>
         <ol className="steps">
           <li>
-            <b>Ask for an estimation.</b> Tell us where you're flying, when, and who's going — with the form, or by chat, call, text, WhatsApp or email. It costs nothing to ask.
+            <b>Ask for an estimation.</b> Tell us where you're flying, when, and who's going — with the form, or by chat, text, WhatsApp message or email. It costs nothing to ask.
             <div style={{ marginTop: 8 }}>
               <button type="button" onClick={() => go && go('flights')}>Get a flight estimation →</button>
             </div>
           </li>
           <li>
-            <b>We check the price — fast.</b> We check the prices and get back to you as soon as possible, ideally while we're still talking. Flight prices can change in minutes, so the whole thing works best in one conversation — stay in the chat or on the call while we check.
+            <b>We check the price — fast.</b> We check the prices and get back to you as soon as possible, ideally while we're still messaging. Flight prices can change in minutes, so the whole thing works best in one conversation — stay in the chat or message thread while we check.
           </li>
           <li>
             <b>Agree the price, then reserve.</b> When you like the price, fill in the Flight Reservation form. Every traveler's name must match their passport exactly — airlines won't accept a different spelling.
@@ -43,8 +43,8 @@ export default function FlightsHubPage({ go }) {
       </div>
 
       <div className="form-card wide" style={{ marginTop: 16 }}>
-        <h3>Prefer to talk it through?</h3>
-        <p style={{ margin: 0 }}>Chat with us here, call or text, WhatsApp, or email — whichever is easiest. If you start in the chat, stay there while we check the price, so nothing gets lost between messages.</p>
+        <h3>Prefer to message it through?</h3>
+        <p style={{ margin: 0 }}>Chat with us here, text, WhatsApp message, or email — whichever is easiest. If you start in the chat, stay there while we check the price, so nothing gets lost between messages.</p>
         <div style={{ marginTop: 10 }}>
           <button type="button" onClick={() => go && go('flight-contact')}>Contact us →</button>
         </div>

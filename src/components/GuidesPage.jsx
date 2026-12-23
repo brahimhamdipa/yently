@@ -88,7 +88,7 @@ export default function GuidesPage({ go }) {
 
       <div className="form-card wide">
         <h3>Prices &amp; offers</h3>
-        <p>Every plan below is per month. The first month is free on every plan, including Yently Kids. There is no setup fee, and there is no commission on what you sell — ever.</p>
+        <p>Every plan below is per month. The first month is free on every plan, including Yently Kids. There is no required setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate.</p>
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
             <thead>

@@ -49,7 +49,7 @@ export default function HolidayPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🏖️ Your holiday rentals, booked online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own holiday rentals page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own holiday rentals page for $20/month. No apps, no hardware, no commission on your stays.</p>
         <p>Guests browse your properties, pick their dates, and book a stay — all from any phone. You see every booking the moment it comes in.</p>
       </div>
 
@@ -68,7 +68,7 @@ export default function HolidayPage({ go }) {
           <li><b>Nightly and peak rates</b> — show the standard rate and the high-season peak rate on every property, with the total worked out as guests book.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Bookings.</li>
           <li><b>Your properties, your control</b> — add, edit, and delete properties yourself in Setup; they go live right away. Change the business details and send them for approval.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for guests to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for guests to install.</li>
         </ul>
       </div>
 

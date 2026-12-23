@@ -45,7 +45,7 @@ export default function GymPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🏋️ Your gym, online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own gym page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own gym page for $20/month. No apps, no hardware, no commission on your memberships.</p>
         <p>Members join online, book classes, and check in at the front desk — and you see every member and booking the moment it comes in.</p>
       </div>
 
@@ -66,7 +66,7 @@ export default function GymPage({ go }) {
           <li><b>Trainers list</b> — your trainers and what they teach, right on the page.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Members and Bookings.</li>
           <li><b>Pay at the gym</b> — nothing is charged online. Members pay when they join or when they come in.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for members to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for members to install.</li>
         </ul>
       </div>
 

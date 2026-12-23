@@ -61,7 +61,7 @@ export default function SimpleBarbershopPage({ go }) {
 
       <div className="hero-card">
         <h3>Simple, honest pricing</h3>
-        <p><b>${SAMPLE_PLAN_PRICE}/month.</b> That's it — your simple website, for less than one haircut. No setup fee, no commission.</p>
+        <p><b>${SAMPLE_PLAN_PRICE}/month.</b> That's it — your simple website, for less than one haircut. No setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. First month free, cancel anytime. And we intend to never raise your price.</p>
         <p className="hint">Place your order below and Yently will be in touch to build your page with your own logo, services, prices and pictures.</p>
       </div>
 

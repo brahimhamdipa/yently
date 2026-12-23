@@ -49,7 +49,7 @@ export default function BodyshopPage({ go }) {
       <BusinessTopBar go={go} />
       <div className="hero-card" style={{ background: '#161d44', color: '#fff', textAlign: 'center' }}>
         <h2 style={{ color: '#fff' }}>🔧 Your bodyshop, organised online</h2>
-        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own bodyshop page for $20/month. No apps, no hardware, no commission.</p>
+        <p style={{ fontSize: 18, color: '#f5c542' }}>Your own bodyshop page for $20/month. No apps, no hardware, no commission on your work.</p>
         <p>Customers request estimates online, you turn them into jobs, and you keep track of customers and loan cars — all from any phone.</p>
       </div>
 
@@ -70,7 +70,7 @@ export default function BodyshopPage({ go }) {
           <li><b>Customers and loan cars in one place</b> — every customer and every loan car, kept together with their jobs.</li>
           <li><b>Two passwords</b> — your own login for Setup, where you change your page, and one shared password you give your staff for Jobs, Estimates, Customers and Loan Cars.</li>
           <li><b>Your shop, your control</b> — change the shop details in Setup and send them for approval.</li>
-          <li><b>No commission, ever</b> — you keep everything you earn. No hardware to buy, no app for customers to install.</li>
+          <li><b>No commission on your orders</b> — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. No hardware to buy, no app for customers to install.</li>
         </ul>
       </div>
 

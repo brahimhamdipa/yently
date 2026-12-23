@@ -27,7 +27,7 @@ export default function CarSellerSoonPage({ go }) {
         <div className="sample-note">
           <b>Two ways to sell:</b>
           <ul>
-            <li><b>One car — $5, one time.</b> No monthly commitment, no subscription. Your listing stays live until it sells. One $5 order pays for one car.</li>
+            <li><b>One car — $5, one time.</b> No monthly commitment, no subscription. Your listing stays live for 60 days. If it hasn&apos;t sold by then, you can renew it with another $5 order. One $5 order pays for one car.</li>
             <li><b>YENTLY Car Seller — $20/month, first month free.</b> For dealers and frequent sellers: unlimited listings while subscribed.</li>
           </ul>
         </div>

@@ -19,8 +19,8 @@ const FAQ_SECTIONS = [
         q: 'Why choosing Yently?',
         a: [
           'Because everything you need is in one place — and it is built for you, not left for you to build. Twelve business systems (Restaurant, POS, Barber, Dealer, Employee, Bodyshop, Houses, Doctor, Holiday, Car Rental, Laundry and Gym), plus Simple Website, Yently Kids for your children, flight tickets, shopping and cars. One place, one login, one team looking after it all — instead of ten different websites, ten subscriptions and ten headaches.',
-          'Because the price is honest. No setup fee, and no commission on what you sell — what your customers pay you is yours. Systems start at $10/month, the first month is free on every system, and the more you take the less you pay: 2 plans get 10% off, 3 plans 15% off, and 4 or more plans 20% off, automatically. And you can cancel any time, free — your system stays live until the end of the month you already paid for.',
-          'Because the quality is real. We build your page for you, we host it and we keep it running. You get a Setup login to change anything yourself, step-by-step guides and videos for every system, and a team that answers you. And very soon, your shop will take card payments too — your customers will be able to pay by credit or debit card at checkout, with a card reader we send you, a guide, a video, and a video call to help you set it up. That is Yently: everything you need, gently in one place.',
+          'Because the price is honest. No required setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. Systems start at $10/month, the first month is free on every system, and the more you take the less you pay: 2 plans get 10% off, 3 plans 15% off, and 4 or more plans 20% off, automatically. And you can cancel any time, free — your system stays live until the end of the month you already paid for.',
+          'Because the quality is real. We build your page for you, we host it and we keep it running. You get a Setup login to change anything yourself, step-by-step guides and videos for every system, and a team that answers you. And very soon, your shop will take card payments too — your customers will be able to pay by credit or debit card at checkout, with a card reader we send you, a complete guide and video to help you set it up, and help by email, text or WhatsApp messages if you need us. That is Yently: everything you need, gently in one place.',
         ],
       },
       {
@@ -33,7 +33,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: 'Are there setup fees or commissions?',
-        a: 'No setup fee, and no commission on what you sell — ever. You pay the monthly price of the plan you pick, and what your customers pay you is yours.',
+        a: 'No required setup fee. No commission on your orders — you keep everything you sell. If you take cards with Yently Card Payments, you only pay the clear card rate. You pay the monthly price of the plan you pick.',
       },
       {
         q: 'Will my price go up later?',
