@@ -1023,6 +1023,7 @@
       '<span class="field-label">Nights ' + helpHtml('nights') + '</span><input id="bk-nights" type="number" min="1" step="1" inputmode="numeric" value="2">' +
       '<span class="field-label">Guests ' + helpHtml('guests') + '</span><input id="bk-guests" type="number" min="1" step="1" inputmode="numeric" value="2">' +
       '<span class="field-label">Note (optional) ' + helpHtml('note') + '</span><textarea id="bk-note" placeholder="Anything the business should know?"></textarea>' +
+      '<div id="bk-avail"></div>' +
       '<div class="total" id="bk-total"></div>' +
       '<div class="row"><button id="bk-go">Confirm booking</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="bk-err" hidden></p>' +
@@ -1043,7 +1044,32 @@
       out.innerHTML = 'Total <span class="big">' + money(total) + '</span><br>' +
         '<span class="info">' + nights + (nights === 1 ? ' night' : ' nights') + ' × ' + money(p.price) + ' / night (standard rate)</span>';
     };
-    $('bk-property').addEventListener('change', updateTotal);
+    var bkRanges = null; var bkRangesFor = '';
+    var checkAvail = function () {
+      var prop = propertyById($('bk-property').value);
+      var arrival = $('bk-arrival').value;
+      var nights = parseInt($('bk-nights').value, 10);
+      var box = $('bk-avail');
+      if (!prop || !arrival || isNaN(nights) || nights < 1) { box.innerHTML = ''; return; }
+      var show = function () {
+        var dep = addDays(arrival, nights);
+        var taken = (bkRanges || []).some(function (r) {
+          return r.arrival < dep && arrival < addDays(r.arrival, Math.max(1, Number(r.nights) || 1));
+        });
+        box.innerHTML = taken
+          ? '<p class="error">Those dates are already booked for this property. Please pick other dates.</p>'
+          : '<p class="info">✓ Available for those dates.</p>';
+      };
+      if (bkRangesFor !== prop.name) {
+        box.innerHTML = '<p class="info">Checking availability…</p>';
+        rpc('list_holiday_booked_ranges', { p_slug: SLUG, p_property: prop.name }).then(function (rows) {
+          bkRanges = rows || []; bkRangesFor = prop.name; show();
+        }).catch(function () { bkRanges = []; bkRangesFor = prop.name; show(); });
+      } else show();
+    };
+    $('bk-property').addEventListener('change', function () { updateTotal(); checkAvail(); });
+    $('bk-arrival').addEventListener('change', checkAvail);
+    $('bk-nights').addEventListener('input', checkAvail);
     $('bk-nights').addEventListener('input', updateTotal);
     updateTotal();
     $('bk-go').addEventListener('click', function () {
@@ -1090,6 +1116,7 @@
       $('bk-nights').value = 2; $('bk-guests').value = 2; $('bk-note').value = '';
       $('bk-err').hidden = true; $('bk-out').innerHTML = '';
       updateTotal();
+      checkAvail();
     });
   }
 
