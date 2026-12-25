@@ -574,6 +574,9 @@
   var servingClock = null;
   var currentView = 'book';
   var bookSearch = ''; // public services search text, kept while typing
+  var bkSelectedTime = ''; // chosen time-slot button ('' = none yet)
+  var bkBooked = []; // active bookings that day: [{time, duration}] only
+  var bkBookedDate = ''; // date bkBooked belongs to
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -895,6 +898,109 @@
     html += '</div>';
     grid.innerHTML = html;
   }
+  /* ---------- Booking slots ----------
+     Settings live in the shop JSON as data.booking (draft -> live with
+     everything else). Shops that never set them get the defaults:
+     30 minutes, 1 chair, 9:00-19:00, closed Sunday, 1 hour notice.
+     The server re-checks capacity inside place_barbershop_booking
+     (shop row lock), so these buttons are guidance, not the guard. */
+  function bookingSettings(src) {
+    var b = (src && src.booking) || {};
+    function num(v, d) { var n = Number(v); return isFinite(n) && n > 0 ? n : d; }
+    function tm(v, d) { return /^\d{2}:\d{2}$/.test(v || '') ? v : d; }
+    var slot = num(b.slotMinutes, 30);
+    if ([15, 20, 30, 45, 60].indexOf(slot) === -1) slot = 30;
+    return {
+      slotMinutes: slot,
+      chairs: Math.min(20, Math.max(1, Math.round(num(b.chairs, 1)))),
+      open: tm(b.open, '09:00'),
+      close: tm(b.close, '19:00'),
+      lunchStart: tm(b.lunchStart, ''),
+      lunchEnd: tm(b.lunchEnd, ''),
+      closedDays: Array.isArray(b.closedDays) ? b.closedDays.map(Number) : [0],
+      minNoticeMinutes: b.minNoticeMinutes == null ? 60 : Math.max(0, Number(b.minNoticeMinutes) || 0)
+    };
+  }
+  function toMin(t) { var a = String(t || '').split(':'); return Number(a[0]) * 60 + Number(a[1] || 0); }
+  function toTime(m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+  function fmtTime(t) {
+    var m = toMin(t), h = Math.floor(m / 60), mm = m % 60;
+    var ap = h >= 12 ? 'PM' : 'AM'; var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
+  }
+  /* Is [start, start+dur) bookable? Every slot-sized piece of it must
+     have fewer overlapping active bookings than chairs. */
+  function slotFree(cfg, start, dur) {
+    for (var seg = start; seg < start + dur; seg += cfg.slotMinutes) {
+      var segEnd = Math.min(seg + cfg.slotMinutes, start + dur);
+      var count = 0;
+      bkBooked.forEach(function (b) {
+        var bs = toMin(b.time), bd = Number(b.duration) > 0 ? Number(b.duration) : cfg.slotMinutes;
+        if (bs < segEnd && seg < bs + bd) count++;
+      });
+      if (count >= cfg.chairs) return false;
+    }
+    return true;
+  }
+  function renderTimeSlots() {
+    var box = $('bk-times');
+    if (!box) return;
+    var cfg = bookingSettings(data);
+    var date = $('bk-date') ? $('bk-date').value : '';
+    var si = $('bk-service') ? $('bk-service').value : '';
+    var svc = si === '' ? null : (data.services || [])[Number(si)];
+    var dur = svc && Number(svc.duration) > 0 ? Number(svc.duration) : cfg.slotMinutes;
+    if (!date) { box.innerHTML = '<p class="info">Pick a date to see available times.</p>'; return; }
+    var dow = new Date(date + 'T12:00:00').getDay();
+    if (cfg.closedDays.indexOf(dow) !== -1) {
+      bkSelectedTime = '';
+      box.innerHTML = '<p class="info">Closed that day — please pick another date.</p>';
+      return;
+    }
+    if (bkBookedDate !== date) { box.innerHTML = '<p class="info">Loading times…</p>'; return; }
+    var open = toMin(cfg.open), close = toMin(cfg.close);
+    var lunchS = cfg.lunchStart ? toMin(cfg.lunchStart) : -1;
+    var lunchE = cfg.lunchEnd ? toMin(cfg.lunchEnd) : -1;
+    var now = new Date();
+    var isToday = date === todayLocal();
+    var earliest = isToday ? now.getHours() * 60 + now.getMinutes() + cfg.minNoticeMinutes : -1;
+    var html = '', any = false;
+    for (var t = open; t + dur <= close; t += cfg.slotMinutes) {
+      if (lunchS >= 0 && lunchE > lunchS && t < lunchE && lunchS < t + dur) continue;
+      if (t < earliest) continue;
+      any = true;
+      var free = slotFree(cfg, t, dur);
+      var time = toTime(t);
+      if (!free && bkSelectedTime === time) bkSelectedTime = '';
+      html += '<button type="button" class="slot-btn' + (bkSelectedTime === time ? ' selected' : '') + '" data-slot="' + time + '"' + (free ? '' : ' disabled') + '>' + fmtTime(time) + '</button>';
+    }
+    if (!any) { box.innerHTML = '<p class="info">No times left that day — please pick another date.</p>'; return; }
+    box.innerHTML = '<div class="slot-grid">' + html + '</div>' +
+      '<p class="info">Grey times are fully booked.' + (dur > cfg.slotMinutes ? ' This service takes ' + dur + ' minutes.' : '') + '</p>';
+    box.querySelectorAll('[data-slot]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        bkSelectedTime = btn.getAttribute('data-slot');
+        renderTimeSlots();
+      });
+    });
+  }
+  function refreshBookedSlots() {
+    var date = $('bk-date') ? $('bk-date').value : '';
+    if (!date) { renderTimeSlots(); return; }
+    bkBookedDate = '';
+    renderTimeSlots();
+    rpc('list_barbershop_booked_slots', { p_slug: SLUG, p_date: date }).then(function (rows) {
+      bkBooked = rows || [];
+      bkBookedDate = date;
+      renderTimeSlots();
+    }).catch(function () {
+      /* If the slots check is unreachable, show the times anyway —
+         the server still re-checks capacity on submit. */
+      bkBooked = [];
+      bkBookedDate = date;
+      renderTimeSlots();
+    });
+  }
   function renderBook() {
     var el = $('view-book');
     if (!data) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
@@ -919,8 +1025,8 @@
         (s.duration ? ' · ' + s.duration + ' min' : '') + '</option>';
     });
     html += '</select>' +
-      '<label>Date</label><input id="bk-date" type="date" value="' + today + '">' +
-      '<label>Time</label><input id="bk-time" type="time">' +
+      '<label>Date</label><input id="bk-date" type="date" min="' + today + '" value="' + today + '">' +
+      '<label>Time</label><div id="bk-times"></div>' +
       '<label>Note (optional)</label><input id="bk-note" type="text">' +
       '<div class="row"><button id="bk-go">Book appointment</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<div id="bk-out" style="margin-top:12px"></div></div>';
@@ -931,15 +1037,19 @@
       renderBookGrid();
     });
     renderBookGrid();
+    bkSelectedTime = '';
+    $('bk-date').addEventListener('change', function () { bkSelectedTime = ''; refreshBookedSlots(); });
+    $('bk-service').addEventListener('change', function () { renderTimeSlots(); });
+    refreshBookedSlots();
     $('bk-go').addEventListener('click', function () {
       var out = $('bk-out');
       var name = $('bk-name').value.trim();
       var phone = $('bk-phone').value.trim();
       var si = $('bk-service').value;
       var date = $('bk-date').value;
-      var time = $('bk-time').value;
+      var time = bkSelectedTime;
       if (!name || !phone || si === '' || !date || !time) {
-        out.innerHTML = '<p class="error">Please fill in your name, phone, service, date and time.</p>';
+        out.innerHTML = '<p class="error">Please fill in your name, phone and service, then pick a date and an available time.</p>';
         return;
       }
       var s = services[Number(si)];
@@ -956,8 +1066,17 @@
         out.innerHTML = '<div class="note">✓ Booked — booking #' + id + ': ' + esc(s.name) +
           ' on ' + esc(date) + ' at ' + esc(time) + ' for ' + esc(name) +
           '. Show your name at the shop when you arrive.</div>';
+        bkSelectedTime = '';
+        refreshBookedSlots();
       }).catch(function (err) {
-        out.innerHTML = '<p class="error">Could not book: ' + esc(err.message) + ' Please try again.</p>';
+        var msg = err && err.message ? err.message : '';
+        if (/just taken|fully booked/i.test(msg)) {
+          bkSelectedTime = '';
+          out.innerHTML = '<p class="error">Sorry — that time was just taken. Please pick another time.</p>';
+          refreshBookedSlots();
+        } else {
+          out.innerHTML = '<p class="error">Could not book: ' + esc(msg) + ' Please try again.</p>';
+        }
       });
     });
     $('bk-clear').addEventListener('click', function () {
@@ -966,7 +1085,8 @@
       $('bk-email').value = '';
       $('bk-service').selectedIndex = 0;
       $('bk-date').value = today;
-      $('bk-time').value = '';
+      bkSelectedTime = '';
+      refreshBookedSlots();
       $('bk-note').value = '';
       $('bk-out').innerHTML = '';
     });
@@ -1392,7 +1512,7 @@
       field('Email', 'setup-email', draft.email, 'email') +
       field('Address', 'setup-address', draft.address) +
       field('Hours', 'setup-hours', draft.hours) +
-      '</div><h2>Services</h2><div id="setup-services"></div>' +
+      '</div>' + bookingSetupCard() + '<h2>Services</h2><div id="setup-services"></div>' +
       '<button id="setup-add" class="secondary">+ Add service</button>' +
       '<div class="row" style="margin-top:16px"><button id="setup-save" class="secondary">Save draft</button>' +
       '<button id="setup-upload">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
@@ -1462,6 +1582,30 @@
       draft.services.push({ name: 'New service', price: 0, duration: 30, description: '', pic: '' });
       drawServices();
     });
+    function bookingSetupCard() {
+      var cfg = bookingSettings(draft);
+      function sel(id, val, opts) {
+        var h = '<select id="' + id + '">';
+        opts.forEach(function (o) { h += '<option value="' + o[0] + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; });
+        return h + '</select>';
+      }
+      var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      var closed = '<div class="row">';
+      days.forEach(function (d, i) {
+        closed += '<label style="font-weight:400"><input type="checkbox" data-closed-day="' + i + '"' + (cfg.closedDays.indexOf(i) !== -1 ? ' checked' : '') + '> ' + d + '</label>';
+      });
+      closed += '</div>';
+      return '<div class="card"><h3>Booking times</h3>' +
+        '<p class="info">Customers pick from time buttons inside these hours. A time stops being offered once every chair is booked at that time. A longer service blocks the time it needs.</p>' +
+        '<label>Minutes per customer</label>' + sel('setup-bk-slot', cfg.slotMinutes, [[15, '15 minutes'], [20, '20 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '60 minutes']]) +
+        '<label>Chairs / barbers at the same time</label><input id="setup-bk-chairs" type="number" min="1" max="20" value="' + cfg.chairs + '">' +
+        '<label>Open</label><input id="setup-bk-open" type="time" value="' + cfg.open + '">' +
+        '<label>Close</label><input id="setup-bk-close" type="time" value="' + cfg.close + '">' +
+        '<label>Lunch break starts (leave empty for no break)</label><input id="setup-bk-lunch-start" type="time" value="' + cfg.lunchStart + '">' +
+        '<label>Lunch break ends</label><input id="setup-bk-lunch-end" type="time" value="' + cfg.lunchEnd + '">' +
+        '<label>Minimum notice before a booking</label>' + sel('setup-bk-notice', cfg.minNoticeMinutes, [[0, 'No minimum'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [1440, '1 day']]) +
+        '<label>Closed days</label>' + closed + '</div>';
+    }
     function collectDraft() {
       return {
         name: $('setup-name').value.trim() || draft.name,
@@ -1470,6 +1614,16 @@
         email: $('setup-email').value,
         address: $('setup-address').value,
         hours: $('setup-hours').value,
+        booking: {
+          slotMinutes: Number($('setup-bk-slot').value) || 30,
+          chairs: Math.min(20, Math.max(1, Number($('setup-bk-chairs').value) || 1)),
+          open: $('setup-bk-open').value || '09:00',
+          close: $('setup-bk-close').value || '19:00',
+          lunchStart: $('setup-bk-lunch-start').value || '',
+          lunchEnd: $('setup-bk-lunch-end').value || '',
+          minNoticeMinutes: Number($('setup-bk-notice').value) || 0,
+          closedDays: Array.prototype.slice.call(document.querySelectorAll('[data-closed-day]:checked')).map(function (c) { return Number(c.getAttribute('data-closed-day')); })
+        },
         logo: draft.logo || '',
         icon: draft.icon || '',
         services: draft.services.filter(function (s) { return s.name.trim() !== ''; })

@@ -60,3 +60,10 @@ img.icon-preview { width: 40px; height: 40px; object-fit: cover; border-radius: 
 .pic-thumb { width: 96px; }
 .pic-thumb img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; display: block; }
 .pic-thumb button { margin-top: 4px; width: 100%; }
+/* Booking time-slot buttons: available = white/blue, chosen = blue,
+   fully booked = greyed out. */
+.slot-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.slot-btn { background: #fff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 9px 13px; }
+.slot-btn:hover { background: #eff6ff; }
+.slot-btn.selected { background: #2563eb; color: #fff; border-color: #2563eb; }
+.slot-btn:disabled { background: #e5e7eb; color: #9ca3af; border-color: #e5e7eb; text-decoration: line-through; opacity: 1; }
