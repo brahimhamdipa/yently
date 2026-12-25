@@ -583,6 +583,9 @@
   var specialtyEditName = null; // specialty being renamed in Setup, null = adding
   var delSpecConfirm = null; // specialty name awaiting an in-page delete confirmation
   var pendingBookDoctorId = null; // doctor to preselect in Book
+  var bkSelectedTime = ''; // chosen time-slot button ('' = none yet)
+  var bkBooked = []; // active appointments that doctor+day: [{time, duration}]
+  var bkBookedKey = ''; // doctor|date the bkBooked list belongs to
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -897,14 +900,101 @@
     });
   }
 
-  /* ---------- Book (public form) ---------- */
-  function timeOptions() {
-    var h = '';
-    ['9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM', '6:00 PM'].forEach(function (t) {
-      h += '<option value="' + t + '">' + t + '</option>';
-    });
-    return h;
+  /* ---------- Booking slots (mirrors Barber) ----------
+     Settings live in the clinic JSON as booking (draft -> live);
+     get_doctor_live returns them. Defaults: 30-min slots,
+     09:00-18:30 (keeps the old last 6:00 PM start), no closed
+     days (the old page allowed Sundays), 1 hour notice. The
+     server re-checks inside place_doctor_appointment. */
+  function bookingSettings(src) {
+    var b = (src && src.booking) || {};
+    function num(v, d) { var n = Number(v); return isFinite(n) && n > 0 ? n : d; }
+    function tm(v, d) { return /^\d{2}:\d{2}$/.test(v || '') ? v : d; }
+    var slot = num(b.slotMinutes, 30);
+    if ([15, 20, 30, 45, 60].indexOf(slot) === -1) slot = 30;
+    return {
+      slotMinutes: slot,
+      open: tm(b.open, '09:00'),
+      close: tm(b.close, '18:30'),
+      lunchStart: tm(b.lunchStart, ''),
+      lunchEnd: tm(b.lunchEnd, ''),
+      closedDays: Array.isArray(b.closedDays) ? b.closedDays.map(Number) : [],
+      minNoticeMinutes: b.minNoticeMinutes == null ? 60 : Math.max(0, Number(b.minNoticeMinutes) || 0)
+    };
   }
+  function toMin(t) {
+    var m = String(t || '').match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/);
+    if (!m) return -1;
+    var h = Number(m[1]);
+    if (m[3]) { h = h % 12; if (m[3].toLowerCase() === 'pm') h += 12; }
+    return h * 60 + Number(m[2]);
+  }
+  function fmtMin(min) {
+    var h = Math.floor(min / 60), mm = min % 60;
+    var ap = h >= 12 ? 'PM' : 'AM'; var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
+  }
+  function renderTimeSlots() {
+    var box = $('bk-times');
+    if (!box) return;
+    var cfg = bookingSettings(clinic);
+    var d = doctorById($('bk-doctor') ? $('bk-doctor').value : '');
+    var date = $('bk-date') ? $('bk-date').value : '';
+    if (!d) { box.innerHTML = '<p class="info">Pick a doctor first to see available times.</p>'; return; }
+    if (!date) { box.innerHTML = '<p class="info">Pick a date to see available times.</p>'; return; }
+    var dow = new Date(date + 'T12:00:00').getDay();
+    if (cfg.closedDays.indexOf(dow) !== -1) {
+      bkSelectedTime = '';
+      box.innerHTML = '<p class="info">Closed that day — please pick another date.</p>';
+      return;
+    }
+    if (bkBookedKey !== d.name + '|' + date) { box.innerHTML = '<p class="info">Loading times…</p>'; return; }
+    var dur = Number(d.duration) > 0 ? Number(d.duration) : cfg.slotMinutes;
+    var open = toMin(cfg.open), close = toMin(cfg.close);
+    var lunchS = cfg.lunchStart ? toMin(cfg.lunchStart) : -1;
+    var lunchE = cfg.lunchEnd ? toMin(cfg.lunchEnd) : -1;
+    var now = new Date();
+    var earliest = date === todayLocal() ? now.getHours() * 60 + now.getMinutes() + cfg.minNoticeMinutes : -1;
+    var html = '', any = false;
+    for (var t = open; t + dur <= close; t += cfg.slotMinutes) {
+      if (lunchS >= 0 && lunchE > lunchS && t < lunchE && lunchS < t + dur) continue;
+      if (t < earliest) continue;
+      any = true;
+      var free = !bkBooked.some(function (b) {
+        var bs = toMin(b.time), bd = Number(b.duration) > 0 ? Number(b.duration) : 30;
+        return bs >= 0 && bs < t + dur && t < bs + bd;
+      });
+      var time = fmtMin(t);
+      if (!free && bkSelectedTime === time) bkSelectedTime = '';
+      html += '<button type="button" class="slot-btn' + (bkSelectedTime === time ? ' selected' : '') + '" data-slot="' + time + '"' + (free ? '' : ' disabled') + '>' + time + '</button>';
+    }
+    if (!any) { box.innerHTML = '<p class="info">No times left that day — please pick another date.</p>'; return; }
+    box.innerHTML = '<div class="slot-grid">' + html + '</div>' +
+      '<p class="info">Grey times are already booked for this doctor.</p>';
+    box.querySelectorAll('[data-slot]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        bkSelectedTime = btn.getAttribute('data-slot');
+        renderTimeSlots();
+      });
+    });
+  }
+  function refreshBookedSlots() {
+    var d = doctorById($('bk-doctor') ? $('bk-doctor').value : '');
+    var date = $('bk-date') ? $('bk-date').value : '';
+    if (!d || !date) { renderTimeSlots(); return; }
+    bkBookedKey = '';
+    renderTimeSlots();
+    rpc('list_doctor_booked_slots', { p_slug: SLUG, p_doctor: d.name, p_date: date }).then(function (rows) {
+      bkBooked = rows || [];
+      bkBookedKey = d.name + '|' + date;
+      renderTimeSlots();
+    }).catch(function () {
+      bkBooked = [];
+      bkBookedKey = d.name + '|' + date;
+      renderTimeSlots();
+    });
+  }
+  /* ---------- Book (public form) ---------- */
   function renderBook() {
     var el = $('view-book');
     if (!clinic) { el.innerHTML = '<p class="info">Loading…</p>'; return; }
@@ -925,8 +1015,8 @@
       '<input id="bk-email" type="email" placeholder="Email address">' +
       '<span class="field-label">Date ' + helpHtml('Pick the day you want to come in.') + '</span>' +
       '<input id="bk-date" type="date" value="' + todayLocal() + '">' +
-      '<span class="field-label">Time ' + helpHtml('Pick a time that suits you. The clinic confirms the exact time.') + '</span>' +
-      '<select id="bk-time">' + timeOptions() + '</select>' +
+      '<span class="field-label">Time ' + helpHtml('Pick an available time. Grey times are already booked for this doctor.') + '</span>' +
+      '<div id="bk-times"></div>' +
       '<span class="field-label">Reason for visit (optional) ' + helpHtml('Optional — a short reason for your visit, so the doctor is ready.') + '</span>' +
       '<textarea id="bk-note" rows="3"></textarea>' +
       '<div class="row"><button id="bk-go">Confirm booking</button><button id="bk-clear" class="secondary">Clear</button></div>' +
@@ -934,6 +1024,10 @@
       '<div id="bk-out" style="margin-top:12px"></div></div>';
     el.innerHTML = h;
     pendingBookDoctorId = null;
+    bkSelectedTime = '';
+    $('bk-doctor').addEventListener('change', function () { bkSelectedTime = ''; refreshBookedSlots(); });
+    $('bk-date').addEventListener('change', function () { bkSelectedTime = ''; refreshBookedSlots(); });
+    refreshBookedSlots();
     $('bk-go').addEventListener('click', function () {
       var err = $('bk-err');
       var out = $('bk-out');
@@ -942,13 +1036,13 @@
       var phone = $('bk-phone').value.trim();
       var email = $('bk-email').value.trim();
       var date = $('bk-date').value;
-      var time = $('bk-time').value;
+      var time = bkSelectedTime;
       var note = $('bk-note').value.trim();
       if (!d) { err.hidden = false; err.textContent = 'Pick a doctor first.'; return; }
       if (!name) { err.hidden = false; err.textContent = 'Your name is required.'; return; }
       if (!phone) { err.hidden = false; err.textContent = 'Your phone number is required.'; return; }
       if (!date) { err.hidden = false; err.textContent = 'Pick a date.'; return; }
-      if (!time) { err.hidden = false; err.textContent = 'Pick a time.'; return; }
+      if (!time) { err.hidden = false; err.textContent = 'Pick an available time.'; return; }
       err.hidden = true;
       rpc('place_doctor_appointment', { p_slug: SLUG, p_doctor: d.name, p_name: name, p_phone: phone, p_email: email, p_date: date, p_time: time, p_note: note }).then(function (res) {
         var bid = (res && typeof res === 'object') ? (res.id != null ? res.id : res.booking_id) : res;
@@ -971,7 +1065,7 @@
       var doc = $('bk-doctor'); if (doc) doc.selectedIndex = 0;
       $('bk-name').value = ''; $('bk-phone').value = ''; $('bk-email').value = '';
       $('bk-date').value = todayLocal();
-      var tm = $('bk-time'); if (tm) tm.selectedIndex = 0;
+      bkSelectedTime = ''; refreshBookedSlots();
       $('bk-note').value = '';
       $('bk-err').hidden = true; $('bk-out').innerHTML = '';
     });
@@ -1358,6 +1452,21 @@
       '<div class="row"><button id="sp-save">Add specialty</button>' +
       '<button id="sp-cancel" class="secondary" hidden>Cancel</button></div>' +
       '<p class="error" id="sp-err" hidden></p></div>' +
+      '<div class="card"><h3>Booking times</h3>' +
+      '<p class="info">Customers pick from these times; a time already booked for a doctor is greyed out and cannot be booked twice. Changes save with the draft below.</p>' +
+      '<label>Appointment slots</label><select id="setup-bk-slot">' +
+      [15, 20, 30, 45, 60].map(function (n) { return '<option value="' + n + '"' + (bookingSettings(draft).slotMinutes === n ? ' selected' : '') + '>Every ' + n + ' minutes</option>'; }).join('') +
+      '</select>' +
+      '<label>First appointment</label><input id="setup-bk-open" type="time" value="' + bookingSettings(draft).open + '">' +
+      '<label>Closing time (last visit must end by)</label><input id="setup-bk-close" type="time" value="' + bookingSettings(draft).close + '">' +
+      '<label>Lunch break start (optional)</label><input id="setup-bk-lunch-start" type="time" value="' + bookingSettings(draft).lunchStart + '">' +
+      '<label>Lunch break end (optional)</label><input id="setup-bk-lunch-end" type="time" value="' + bookingSettings(draft).lunchEnd + '">' +
+      '<label>Minimum notice (minutes)</label><input id="setup-bk-notice" type="number" min="0" step="15" inputmode="numeric" value="' + bookingSettings(draft).minNoticeMinutes + '">' +
+      '<label>Closed days</label><div class="row">' +
+      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(function (name, i) {
+        return '<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;"><input type="checkbox" data-closed-day="' + i + '"' + (bookingSettings(draft).closedDays.indexOf(i) !== -1 ? ' checked' : '') + '> ' + name + '</label>';
+      }).join('') +
+      '</div></div>' +
       '<div class="card"><h3>Save your changes</h3>' +
       '<p class="info">This sends the whole page for approval — clinic details, doctors and specialties together.</p>' +
       '<div class="row"><button id="d-save">Save draft</button>' +
@@ -1465,7 +1574,16 @@
       about: $('d-about').value.trim(),
       icon: draft.icon || '',
       doctors: (draft.doctors || []).slice(),
-      specialties: (draft.specialties || []).slice()
+      specialties: (draft.specialties || []).slice(),
+      booking: {
+        slotMinutes: Number($('setup-bk-slot').value) || 30,
+        open: $('setup-bk-open').value || '09:00',
+        close: $('setup-bk-close').value || '18:30',
+        lunchStart: $('setup-bk-lunch-start').value || '',
+        lunchEnd: $('setup-bk-lunch-end').value || '',
+        minNoticeMinutes: Number($('setup-bk-notice').value) || 0,
+        closedDays: Array.prototype.slice.call(document.querySelectorAll('[data-closed-day]:checked')).map(function (c) { return Number(c.getAttribute('data-closed-day')); })
+      }
     };
   }
   function saveDraft(upload) {
