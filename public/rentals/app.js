@@ -1031,6 +1031,12 @@
   }
 
   /* ---------- Book (public form) ---------- */
+  function addDaysLocal(dateStr, n) {
+    var parts = dateStr.split('-');
+    var d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+  }
   function bookDays() {
     var pick = $('bk-pickup') ? $('bk-pickup').value : '';
     var ret = $('bk-return') ? $('bk-return').value : '';
@@ -1077,6 +1083,7 @@
       '<span class="field-label">Email (optional) ' + helpHtml('email') + '</span><input id="bk-email" type="email" placeholder="Email address">' +
       '<span class="field-label">Pickup date ' + helpHtml('pickup') + '</span><input id="bk-pickup" type="date" value="' + todayLocal() + '">' +
       '<span class="field-label">Return date ' + helpHtml('ret') + '</span><input id="bk-return" type="date" value="' + tomorrowLocal() + '">' +
+      '<div id="bk-avail"></div>' +
       '<div id="bk-total"></div>' +
       '<div class="row"><button id="bk-go">Book this car</button><button id="bk-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="bk-err" hidden></p>' +
@@ -1088,8 +1095,32 @@
       if (sel && carById(pendingBookCarId)) sel.value = pendingBookCarId;
       pendingBookCarId = null;
     }
+    var bkRanges = null; var bkRangesFor = '';
+    var checkAvail = function () {
+      var c = carById($('bk-car').value);
+      var pick = $('bk-pickup').value;
+      var ret = $('bk-return').value;
+      var box = $('bk-avail');
+      if (!c || !pick || !ret || ret < pick) { box.innerHTML = ''; return; }
+      var show = function () {
+        var end = ret > pick ? ret : addDaysLocal(pick, 1);
+        var taken = (bkRanges || []).some(function (r) {
+          var rEnd = r['return'] > r.pickup ? r['return'] : addDaysLocal(r.pickup, 1);
+          return r.pickup < end && pick < rEnd;
+        });
+        box.innerHTML = taken
+          ? '<p class="error">That car is already booked for those dates. Please pick other dates or another car.</p>'
+          : '<p class="info">✓ Available for those dates.</p>';
+      };
+      if (bkRangesFor !== String(c.id)) {
+        box.innerHTML = '<p class="info">Checking availability…</p>';
+        rpc('list_rentals_booked_ranges', { p_slug: SLUG, p_car: String(c.id) }).then(function (rows) {
+          bkRanges = rows || []; bkRangesFor = String(c.id); show();
+        }).catch(function () { bkRanges = []; bkRangesFor = String(c.id); show(); });
+      } else show();
+    };
     ['bk-car', 'bk-pickup', 'bk-return'].forEach(function (id) {
-      $(id).addEventListener('change', updateBookTotal);
+      $(id).addEventListener('change', function () { updateBookTotal(); checkAvail(); });
     });
     updateBookTotal();
     $('bk-go').addEventListener('click', function () {
@@ -1130,6 +1161,7 @@
       $('bk-pickup').value = todayLocal(); $('bk-return').value = tomorrowLocal();
       $('bk-err').hidden = true; $('bk-out').innerHTML = '';
       updateBookTotal();
+      checkAvail();
     });
   }
 
