@@ -593,6 +593,8 @@
   var bookingsStatusFilter = ''; // Bookings status filter: '' = all, else a status
   var joinPresetPlan = null; // plan id picked with Add on the Classes tab, pre-selected in Join
   var bookPresetClass = null; // class id picked with Add on the Classes tab, pre-selected in Book
+  var classCounts = null; // { classId: pending+confirmed bookings } from list_gym_class_counts; null = not loaded yet (spots unknown, server still guards)
+  var classCountsLoading = false; // one counts fetch at a time
   var scanner = null; // running Html5Qrcode scanner, if any
   var lastScanCode = ''; // last scanned member number (repeats within 2s are ignored)
   var lastScanAt = 0;
@@ -697,7 +699,7 @@
     phone: 'Your phone number, so the gym can reach you about your membership or booking. Digits only is fine — spaces or dashes do no harm.',
     email: 'Your email address — optional. The gym can send your booking or membership details here.',
     plan: 'Pick the membership plan that fits you. The gym confirms your membership after you join.',
-    cls: 'Pick the class you want to attend. If a class is full, the gym will tell you when you send the booking.',
+    cls: 'Pick the class you want to attend. Each class shows how many spots are left; a full class cannot be picked.',
     memberRef: 'Your member number (given when you joined) or your full name, exactly as you joined with.',
     note: 'Anything the gym should know — an injury, a first visit, or a question about the class.'
   };
@@ -988,6 +990,84 @@
     var p = Number(c.price || 0);
     return p > 0 ? money(p) + ' per class' : 'Included in membership';
   }
+  /* Spots left for a class, from the public counts (pending +
+     confirmed bookings). Classes repeat on their day/time with no
+     date, so a booking holds its spot until staff mark it done or
+     cancelled. Returns null for an unlimited class (no capacity,
+     or capacity 0 — Setup requires 1+, so that is legacy data
+     only) and undefined while the counts have not loaded yet, so
+     the page never shows a made-up number. The server recounts
+     under a lock when a booking is sent, so this is display only. */
+  function classCapacity(c) {
+    var raw = c && c.capacity;
+    if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+    var cap = Number(raw);
+    /* Whole numbers only, matching the server: anything else is
+       unlimited there, so it must not show spots here either. */
+    return (isFinite(cap) && cap > 0 && Math.floor(cap) === cap) ? cap : null;
+  }
+  function spotsLeft(c) {
+    var cap = classCapacity(c);
+    if (cap === null) return null;
+    if (!classCounts) return undefined;
+    return Math.max(0, cap - (classCounts[String(c.id)] || 0));
+  }
+  function spotsLabel(c) {
+    var left = spotsLeft(c);
+    if (left === null || left === undefined) return '';
+    if (left === 0) return 'Full';
+    return left + (left === 1 ? ' spot left' : ' spots left');
+  }
+  /* Fetch the counts, then patch the spots already on screen in
+     place (class cards, Add buttons, Book dropdown, availability
+     line) instead of re-rendering, so typing in a form is never
+     wiped. Any failure leaves the counts unknown and the page as
+     it was — the server guard still applies at booking time. */
+  function loadClassCounts() {
+    if (classCountsLoading || !SLUG) return;
+    classCountsLoading = true;
+    rpc('list_gym_class_counts', { p_slug: SLUG }).then(function (rows) {
+      var map = {};
+      (rows || []).forEach(function (r) {
+        if (r && r.class_id != null) map[String(r.class_id)] = Number(r.count) || 0;
+      });
+      classCounts = map;
+      updateSpotsDom();
+    }).catch(function () {}).then(function () { classCountsLoading = false; });
+  }
+  function updateSpotsDom() {
+    document.querySelectorAll('[data-spots-for]').forEach(function (el) {
+      var c = classById(el.getAttribute('data-spots-for'));
+      el.textContent = c ? spotsLabel(c) : '';
+    });
+    document.querySelectorAll('[data-add-class]').forEach(function (b) {
+      var c = classById(b.getAttribute('data-add-class'));
+      b.disabled = !!c && spotsLeft(c) === 0;
+    });
+    var sel = $('b-class');
+    if (sel) {
+      Array.prototype.forEach.call(sel.options, function (opt) {
+        var c = opt.value ? classById(opt.value) : null;
+        if (!c) return;
+        var label = spotsLabel(c);
+        opt.textContent = (opt.getAttribute('data-label') || opt.textContent) + (label ? ' — ' + label : '');
+        opt.disabled = spotsLeft(c) === 0;
+      });
+    }
+    updateBookAvail();
+  }
+  /* The line under the Book class dropdown. */
+  function updateBookAvail() {
+    var line = $('b-avail');
+    var sel = $('b-class');
+    if (!line || !sel) return;
+    var c = sel.value ? classById(sel.value) : null;
+    var left = c ? spotsLeft(c) : undefined;
+    if (!c || left === null || left === undefined) { line.textContent = ''; return; }
+    line.textContent = left === 0
+      ? 'This class is full — please pick another class.'
+      : left + (left === 1 ? ' spot left' : ' spots left') + ' for this class.';
+  }
   function classCardHtml(c) {
     var tr = trainerName(c);
     return '<div class="item-card class-card">' +
@@ -995,9 +1075,10 @@
       '<span class="cat">' + esc(c.day || '') + ' · ' + esc(c.time || '') + '</span>' +
       (tr ? '<span class="info">Trainer: ' + esc(tr) + '</span>' : '') +
       '<span class="info">Capacity ' + esc(c.capacity != null ? c.capacity : '—') + '</span>' +
+      (classCapacity(c) !== null ? '<span class="info" data-spots-for="' + esc(c.id) + '">' + esc(spotsLabel(c)) + '</span>' : '') +
       '<span class="price">' + esc(classPriceLabel(c)) + '</span>' +
       (c.description ? '<p class="info">' + esc(c.description) + '</p>' : '') +
-      (addUnlocked() ? '<div class="row class-actions"><button class="small" data-add-class="' + esc(c.id) + '">Add</button></div>' : '') +
+      (addUnlocked() ? '<div class="row class-actions"><button class="small" data-add-class="' + esc(c.id) + '"' + (spotsLeft(c) === 0 ? ' disabled' : '') + '>Add</button></div>' : '') +
       '</div>';
   }
   function renderClasses() {
@@ -1103,6 +1184,7 @@
         e2.textContent = 'Error: ' + err.message;
       });
     });
+    loadClassCounts();
   }
 
   /* ---------- Join (public form) ---------- */
@@ -1177,9 +1259,11 @@
     if (!classes.length) h += '<option value="">No classes yet</option>';
     else h += '<option value="">Choose a class</option>';
     classes.forEach(function (c) {
-      h += '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.day || '') + ' ' + esc(c.time || '') + (trainerName(c) ? ' with ' + esc(trainerName(c)) : '') + ' — ' + esc(classPriceLabel(c)) + '</option>';
+      var base = c.name + ' — ' + (c.day || '') + ' ' + (c.time || '') + (trainerName(c) ? ' with ' + trainerName(c) : '') + ' — ' + classPriceLabel(c);
+      var label = spotsLabel(c);
+      h += '<option value="' + esc(c.id) + '" data-label="' + esc(base) + '"' + (spotsLeft(c) === 0 ? ' disabled' : '') + '>' + esc(base) + (label ? ' — ' + esc(label) : '') + '</option>';
     });
-    h += '</select>' +
+    h += '</select><p class="info" id="b-avail"></p>' +
       '<span class="field-label">Your name ' + helpHtml('name') + '</span><input id="b-name" type="text" placeholder="Full name">' +
       '<span class="field-label">Phone ' + helpHtml('phone') + '</span><input id="b-phone" type="tel" placeholder="Phone number">' +
       '<span class="field-label">Email (optional) ' + helpHtml('email') + '</span><input id="b-email" type="email" placeholder="Email address">' +
@@ -1191,12 +1275,19 @@
     wireHelp(el);
     if (bookPresetClass) {
       var preset = $('b-class');
-      if (preset) preset.value = bookPresetClass;
+      var presetClass = classById(bookPresetClass);
+      /* Never pre-select a class already known to be full — its
+         option is disabled; leave "Choose a class" showing. */
+      if (preset && (!presetClass || spotsLeft(presetClass) !== 0)) preset.value = bookPresetClass;
       bookPresetClass = null;
     }
+    $('b-class').addEventListener('change', updateBookAvail);
+    updateBookAvail();
+    loadClassCounts();
     $('b-clear').addEventListener('click', function () {
       var sel = $('b-class');
       if (sel) sel.selectedIndex = 0;
+      updateBookAvail();
       $('b-name').value = '';
       $('b-phone').value = '';
       $('b-email').value = '';
@@ -1226,9 +1317,13 @@
           '<p>' + esc(name) + ' · ' + esc(phone) + '</p>' +
           '<p>Pay at the gym — show your name and booking number when you arrive.</p></div>';
         notifyEmail('Gym booking ' + ref + ': ' + name, 'gym_bookings', { slug: SLUG, name: name, phone: phone, email: email, class_id: classId, class_name: c ? c.name : '', day: c ? c.day : '', time: c ? c.time : '', total: total, note: note });
+        loadClassCounts();
       }).catch(function (e) {
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
+        /* e.g. the class filled since the page loaded — refresh
+           the spots so the dropdown and line agree with the server. */
+        loadClassCounts();
       });
     });
   }
