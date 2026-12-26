@@ -585,6 +585,9 @@
   var slideIdx = {}; // vehicle id -> current slideshow picture index
   var detailVehicleId = null; // vehicle id shown in the details popup
   var pendingTestDriveVehicleId = null; // vehicle to preselect in Test Drive
+  var tdSelectedTime = ''; // chosen time-slot button ('' = none yet)
+  var tdBooked = []; // active test drives that vehicle+day: [{time, duration}]
+  var tdBookedKey = ''; // vehicle label|date the tdBooked list belongs to
   var vehiclePics = []; // picture URLs for the vehicle being added/edited in Setup
 
   function $(id) { return document.getElementById(id); }
@@ -996,12 +999,106 @@
   }
 
   /* ---------- Test Drive (public form) ---------- */
-  function timeOptions() {
-    var h = '';
-    ['9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM', '6:00 PM'].forEach(function (t) {
-      h += '<option value="' + t + '">' + t + '</option>';
+  /* ---------- Test-drive slots (mirrors Doctor) ----------
+     Settings live in the dealership JSON as booking (draft -> live);
+     get_dealer_live returns them. Defaults: 30-min slots,
+     09:00-18:30 (keeps the old last 6:00 PM start), no closed
+     days (the old page allowed Sundays), 1 hour notice (page
+     only). The server re-checks inside place_dealer_testdrive:
+     one active test drive per vehicle at a time. */
+  function bookingSettings(src) {
+    var b = (src && src.booking) || {};
+    function num(v, d) { var n = Number(v); return isFinite(n) && n > 0 ? n : d; }
+    function tm(v, d) { return /^\d{2}:\d{2}$/.test(v || '') ? v : d; }
+    var slot = num(b.slotMinutes, 30);
+    if ([15, 20, 30, 45, 60].indexOf(slot) === -1) slot = 30;
+    return {
+      slotMinutes: slot,
+      open: tm(b.open, '09:00'),
+      close: tm(b.close, '18:30'),
+      lunchStart: tm(b.lunchStart, ''),
+      lunchEnd: tm(b.lunchEnd, ''),
+      closedDays: Array.isArray(b.closedDays) ? b.closedDays.map(Number).filter(function (d) { return d >= 0 && d <= 6; }) : [],
+      minNoticeHours: b.minNoticeHours == null ? 1 : Math.max(0, Number(b.minNoticeHours) || 0)
+    };
+  }
+  function toMin(t) {
+    var m = String(t || '').match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$/);
+    if (!m) return -1;
+    var h = Number(m[1]);
+    if (m[3]) { h = h % 12; if (m[3].toLowerCase() === 'pm') h += 12; }
+    return h * 60 + Number(m[2]);
+  }
+  function fmtMin(min) {
+    var h = Math.floor(min / 60), mm = min % 60;
+    var ap = h >= 12 ? 'PM' : 'AM'; var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
+  }
+  function renderTestDriveSlots() {
+    var box = $('td-times');
+    if (!box) return;
+    var cfg = bookingSettings(dealer);
+    var v = vehicleById($('td-vehicle') ? $('td-vehicle').value : '');
+    var date = $('td-date') ? $('td-date').value : '';
+    if (!v) { box.innerHTML = '<p class="info">Pick a vehicle first to see available times.</p>'; return; }
+    if (!date) { box.innerHTML = '<p class="info">Pick a date to see available times.</p>'; return; }
+    var dow = new Date(date + 'T12:00:00').getDay();
+    if (cfg.closedDays.indexOf(dow) !== -1) {
+      tdSelectedTime = '';
+      box.innerHTML = '<p class="info">Closed that day — please pick another date.</p>';
+      return;
+    }
+    if (tdBookedKey !== vehicleLabel(v) + '|' + date) { box.innerHTML = '<p class="info">Loading times…</p>'; return; }
+    var dur = cfg.slotMinutes;
+    var open = toMin(cfg.open), close = toMin(cfg.close);
+    var lunchS = cfg.lunchStart ? toMin(cfg.lunchStart) : -1;
+    var lunchE = cfg.lunchEnd ? toMin(cfg.lunchEnd) : -1;
+    var now = new Date();
+    var earliest = date === todayLocal() ? now.getHours() * 60 + now.getMinutes() + cfg.minNoticeHours * 60 : -1;
+    var html = '', any = false;
+    for (var t = open; t + dur <= close; t += cfg.slotMinutes) {
+      if (lunchS >= 0 && lunchE > lunchS && t < lunchE && lunchS < t + dur) continue;
+      if (t < earliest) continue;
+      any = true;
+      var free = !tdBooked.some(function (b) {
+        var bs = toMin(b.time), bd = Number(b.duration) > 0 ? Number(b.duration) : 30;
+        return bs >= 0 && bs < t + dur && t < bs + bd;
+      });
+      var time = fmtMin(t);
+      if (!free && tdSelectedTime === time) tdSelectedTime = '';
+      html += '<button type="button" class="slot-btn' + (tdSelectedTime === time ? ' selected' : '') + '" data-slot="' + time + '"' + (free ? '' : ' disabled') + '>' + time + '</button>';
+    }
+    if (!any) { box.innerHTML = '<p class="info">No times left that day — please pick another date.</p>'; return; }
+    box.innerHTML = '<div class="slot-grid">' + html + '</div>' +
+      '<p class="info">Grey times are already booked for this vehicle.</p>';
+    box.querySelectorAll('[data-slot]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        tdSelectedTime = btn.getAttribute('data-slot');
+        renderTestDriveSlots();
+      });
     });
-    return h;
+  }
+  function refreshTestDriveSlots() {
+    var v = vehicleById($('td-vehicle') ? $('td-vehicle').value : '');
+    var date = $('td-date') ? $('td-date').value : '';
+    if (!v || !date) { renderTestDriveSlots(); return; }
+    var label = vehicleLabel(v);
+    tdBookedKey = '';
+    renderTestDriveSlots();
+    rpc('list_dealer_booked_slots', { p_slug: SLUG, p_vehicle: label, p_date: date }).then(function (rows) {
+      /* Ignore a stale answer if the vehicle/date changed meanwhile. */
+      var cur = vehicleById($('td-vehicle') ? $('td-vehicle').value : '');
+      if (!cur || vehicleLabel(cur) !== label || ($('td-date') ? $('td-date').value : '') !== date) return;
+      tdBooked = rows || [];
+      tdBookedKey = label + '|' + date;
+      renderTestDriveSlots();
+    }).catch(function () {
+      var cur = vehicleById($('td-vehicle') ? $('td-vehicle').value : '');
+      if (!cur || vehicleLabel(cur) !== label || ($('td-date') ? $('td-date').value : '') !== date) return;
+      tdBooked = [];
+      tdBookedKey = label + '|' + date;
+      renderTestDriveSlots();
+    });
   }
   function renderTestDrive() {
     var el = $('view-testdrive');
@@ -1016,8 +1113,8 @@
       '<label>Your name</label><input id="td-name" type="text" placeholder="Full name">' +
       '<label>Phone</label><input id="td-phone" type="tel" placeholder="Phone number">' +
       '<label>Email (optional)</label><input id="td-email" type="email" placeholder="Email address">' +
-      '<label>Date</label><input id="td-date" type="date" value="' + todayLocal() + '">' +
-      '<label>Time</label><select id="td-time">' + timeOptions() + '</select>' +
+      '<label>Date</label><input id="td-date" type="date" value="' + todayLocal() + '" min="' + todayLocal() + '">' +
+      '<label>Time</label><div id="td-times"></div>' +
       '<div class="row"><button id="td-go">Book test drive</button><button id="td-clear" class="secondary">Clear</button></div>' +
       '<p class="error" id="td-err" hidden></p>' +
       '<div id="td-out" style="margin-top:12px"></div></div>';
@@ -1027,6 +1124,10 @@
       if (sel && vehicleById(pendingTestDriveVehicleId)) sel.value = pendingTestDriveVehicleId;
       pendingTestDriveVehicleId = null;
     }
+    tdSelectedTime = '';
+    $('td-vehicle').addEventListener('change', function () { tdSelectedTime = ''; refreshTestDriveSlots(); });
+    $('td-date').addEventListener('change', function () { tdSelectedTime = ''; refreshTestDriveSlots(); });
+    refreshTestDriveSlots();
     $('td-go').addEventListener('click', function () {
       var err = $('td-err');
       var out = $('td-out');
@@ -1035,27 +1136,30 @@
       var phone = $('td-phone').value.trim();
       var email = $('td-email').value.trim();
       var date = $('td-date').value;
-      var time = $('td-time').value;
+      var time = tdSelectedTime;
       if (!v) { err.hidden = false; err.textContent = 'Pick a vehicle first.'; return; }
       if (!name) { err.hidden = false; err.textContent = 'Your name is required.'; return; }
       if (!phone) { err.hidden = false; err.textContent = 'Your phone number is required.'; return; }
       if (!date) { err.hidden = false; err.textContent = 'Pick a date.'; return; }
+      if (!time) { err.hidden = false; err.textContent = 'Pick an available time.'; return; }
       err.hidden = true;
       var label = vehicleLabel(v);
       rpc('place_dealer_testdrive', { p_slug: SLUG, p_vehicle: label, p_name: name, p_phone: phone, p_email: email, p_date: date, p_time: time }).then(function (res) {
         var id = (res && typeof res === 'object') ? (res.id != null ? res.id : res.booking_id) : res;
         out.innerHTML = '<p class="info">✓ Booked — test drive #' + esc(id) + ': ' + esc(label) + ' on ' + esc(date) + ' at ' + esc(time) + ' for ' + esc(name) + '. Show your name at the dealership when you arrive.</p>';
         notifyEmail('Dealer test drive: ' + label, 'dealer_testdrive', { slug: SLUG, name: name, phone: phone, email: email, vehicle: label, date: date, time: time });
+        refreshTestDriveSlots();
       }).catch(function (e) {
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
+        refreshTestDriveSlots();
       });
     });
     $('td-clear').addEventListener('click', function () {
       var veh = $('td-vehicle'); if (veh) veh.selectedIndex = 0;
       $('td-name').value = ''; $('td-phone').value = ''; $('td-email').value = '';
       $('td-date').value = todayLocal();
-      var tm = $('td-time'); if (tm) tm.selectedIndex = 0;
+      tdSelectedTime = ''; refreshTestDriveSlots();
       $('td-err').hidden = true; $('td-out').innerHTML = '';
     });
   }
@@ -1578,8 +1682,23 @@
       '<div class="row"><button id="v-save">Save vehicle</button>' +
       '<button id="v-cancel" class="secondary" hidden>Cancel edit</button></div>' +
       '<p class="error" id="v-err" hidden></p></div>' +
+      '<div class="card"><h3>Test drive times</h3>' +
+      '<p class="info">Customers pick from these times; a time already booked for a vehicle is greyed out and cannot be booked twice for that vehicle. Changes save with the draft below.</p>' +
+      '<label>Test-drive slots</label><select id="setup-bk-slot">' +
+      [15, 20, 30, 45, 60].map(function (n) { return '<option value="' + n + '"' + (bookingSettings(draft).slotMinutes === n ? ' selected' : '') + '>Every ' + n + ' minutes</option>'; }).join('') +
+      '</select>' +
+      '<label>First test drive</label><input id="setup-bk-open" type="time" value="' + bookingSettings(draft).open + '">' +
+      '<label>Closing time (last test drive must end by)</label><input id="setup-bk-close" type="time" value="' + bookingSettings(draft).close + '">' +
+      '<label>Lunch break start (optional)</label><input id="setup-bk-lunch-start" type="time" value="' + bookingSettings(draft).lunchStart + '">' +
+      '<label>Lunch break end (optional)</label><input id="setup-bk-lunch-end" type="time" value="' + bookingSettings(draft).lunchEnd + '">' +
+      '<label>Minimum notice (hours)</label><input id="setup-bk-notice" type="number" min="0" step="0.5" inputmode="decimal" value="' + bookingSettings(draft).minNoticeHours + '">' +
+      '<label>Closed days</label><div class="row">' +
+      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(function (name, i) {
+        return '<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;"><input type="checkbox" data-closed-day="' + i + '"' + (bookingSettings(draft).closedDays.indexOf(i) !== -1 ? ' checked' : '') + '> ' + name + '</label>';
+      }).join('') +
+      '</div></div>' +
       '<div class="card"><h3>Save your changes</h3>' +
-      '<p class="info">This sends the whole page for approval — dealership details and vehicles together.</p>' +
+      '<p class="info">This sends the whole page for approval — dealership details and test drive times together.</p>' +
       '<div class="row"><button id="d-save">Save draft</button>' +
       '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
       '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
@@ -1694,7 +1813,16 @@
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
       icon: draft.icon || '',
-      vehicles: (draft.vehicles || []).slice()
+      vehicles: (draft.vehicles || []).slice(),
+      booking: {
+        slotMinutes: Number($('setup-bk-slot').value) || 30,
+        open: $('setup-bk-open').value || '09:00',
+        close: $('setup-bk-close').value || '18:30',
+        lunchStart: $('setup-bk-lunch-start').value || '',
+        lunchEnd: $('setup-bk-lunch-end').value || '',
+        minNoticeHours: $('setup-bk-notice').value.trim() === '' ? 1 : Math.max(0, Number($('setup-bk-notice').value) || 0),
+        closedDays: Array.prototype.slice.call(document.querySelectorAll('[data-closed-day]:checked')).map(function (c) { return Number(c.getAttribute('data-closed-day')); })
+      }
     };
   }
   function saveDraft(upload) {
