@@ -587,6 +587,8 @@
   var slideIdx = {}; // service id -> current slideshow picture index
   var basket = {}; // service id -> quantity
   var servicePics = []; // picture URLs for the service being added/edited in Setup
+  var ordDayCount = null; // active orders on the chosen date (null = not loaded)
+  var ordDayKey = ''; // date the ordDayCount belongs to
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1110,6 +1112,57 @@
     });
   }
 
+  /* ---------- Daily order capacity ----------
+     There are no time windows here (date + pickup/delivery only),
+     so availability is a per-date order cap. Settings live in the
+     laundry JSON as booking (draft -> live); get_laundry_live
+     returns them. Default 20 orders a day; 0 means no limit (an
+     owner who can take everything opts out explicitly — the cap
+     only bites when set). The server re-checks the count inside
+     place_laundry_order, so the page line is a guide, not the
+     guard. */
+  function bookingSettings(src) {
+    var b = (src && src.booking) || {};
+    var n = Number(b.maxOrdersPerDay);
+    return {
+      maxOrdersPerDay: (b.maxOrdersPerDay == null || !isFinite(n) || n < 0) ? 20 : Math.floor(n)
+    };
+  }
+  function renderDayAvailability() {
+    var box = $('ord-avail');
+    if (!box) return;
+    var date = $('ord-date') ? $('ord-date').value : '';
+    if (!date) { box.innerHTML = '<p class="info">Pick a date to see if we are taking orders.</p>'; return; }
+    var cap = bookingSettings(laundry).maxOrdersPerDay;
+    if (cap === 0) { box.innerHTML = '<p class="info">✓ Taking orders for this date</p>'; return; }
+    if (ordDayKey !== date) { box.innerHTML = '<p class="info">Checking availability…</p>'; return; }
+    if (ordDayCount != null && ordDayCount >= cap) {
+      box.innerHTML = '<p class="error">Fully booked for this date — please pick another date</p>';
+    } else {
+      box.innerHTML = '<p class="info">✓ Taking orders for this date</p>';
+    }
+  }
+  function refreshDayCount() {
+    var date = $('ord-date') ? $('ord-date').value : '';
+    if (!date || bookingSettings(laundry).maxOrdersPerDay === 0) { renderDayAvailability(); return; }
+    ordDayKey = '';
+    ordDayCount = null;
+    renderDayAvailability();
+    rpc('list_laundry_day_count', { p_slug: SLUG, p_date: date }).then(function (n) {
+      /* Ignore a stale answer if the date changed meanwhile. */
+      if (($('ord-date') ? $('ord-date').value : '') !== date) return;
+      ordDayCount = Number(n) || 0;
+      ordDayKey = date;
+      renderDayAvailability();
+    }).catch(function () {
+      if (($('ord-date') ? $('ord-date').value : '') !== date) return;
+      /* Fail open on the page; the server still enforces the cap. */
+      ordDayCount = 0;
+      ordDayKey = date;
+      renderDayAvailability();
+    });
+  }
+
   /* ---------- Order (public form + receipt) ---------- */
   function orderFormValue(name) {
     var r = document.querySelector('input[name="' + name + '"]:checked');
@@ -1165,6 +1218,7 @@
       '<div><label class="choice"><input type="radio" name="ord-fulfilment" value="pickup" checked> Pickup</label>' +
       '<label class="choice"><input type="radio" name="ord-fulfilment" value="delivery"> Delivery</label></div>' +
       '<span class="field-label">Date ' + helpHtml('date') + '</span><input id="ord-date" type="date" value="' + todayLocal() + '" min="' + todayLocal() + '">' +
+      '<div id="ord-avail"></div>' +
       '<span class="field-label">Payment ' + helpHtml('payment') + '</span>' +
       '<div><label class="choice"><input type="radio" name="ord-payment" value="Cash" checked> Cash</label>' +
       '<label class="choice"><input type="radio" name="ord-payment" value="Online"> Online</label></div>' +
@@ -1175,6 +1229,8 @@
     el.innerHTML = h;
     wireHelp(el);
     renderOrderBasket();
+    $('ord-date').addEventListener('change', refreshDayCount);
+    refreshDayCount();
     $('ord-go').addEventListener('click', function () {
       var err = $('ord-err');
       var out = $('ord-out');
@@ -1190,6 +1246,8 @@
       if (!name) { err.hidden = false; err.textContent = 'Your name is required.'; return; }
       if (!phone) { err.hidden = false; err.textContent = 'Your phone number is required.'; return; }
       if (!date) { err.hidden = false; err.textContent = 'Pick a date.'; return; }
+      var cap = bookingSettings(laundry).maxOrdersPerDay;
+      if (cap > 0 && ordDayKey === date && ordDayCount != null && ordDayCount >= cap) { err.hidden = false; err.textContent = 'That date is fully booked. Please pick another date.'; return; }
       err.hidden = true;
       var total = basketTotal();
       var items = lines.map(function (l) { return { service_id: l.service.id, qty: l.qty }; });
@@ -1207,9 +1265,11 @@
         basket = {};
         renderOrderBasket();
         notifyEmail('Laundry order ' + ref + ': ' + name, 'laundry_order', { slug: SLUG, name: name, phone: phone, email: email, items: linesText, fulfilment: fulfilment, date: date, payment: payment, total: total, note: note });
+        refreshDayCount();
       }).catch(function (e) {
         err.hidden = false;
         err.textContent = 'Error: ' + e.message;
+        refreshDayCount();
       });
     });
   }
@@ -1610,8 +1670,12 @@
       '<div class="row"><button id="s-save">Save service</button>' +
       '<button id="s-cancel" class="secondary" hidden>Cancel edit</button></div>' +
       '<p class="error" id="s-err" hidden></p></div>' +
+      '<div class="card"><h3>Daily orders</h3>' +
+      '<p class="info">Once this many orders are booked for a date, customers are asked to pick another date. Set 0 for no limit. Changes save with the draft below.</p>' +
+      '<label>Maximum orders per day</label><input id="setup-bk-max-orders" type="number" min="0" step="1" inputmode="numeric" value="' + bookingSettings(draft).maxOrdersPerDay + '">' +
+      '</div>' +
       '<div class="card"><h3>Save your changes</h3>' +
-      '<p class="info">This sends the whole page for approval — laundry details and services together.</p>' +
+      '<p class="info">This sends the whole page for approval — laundry details, services and daily orders together.</p>' +
       '<div class="row"><button id="d-save">Save draft</button>' +
       '<button id="d-upload" class="secondary">' + (directUploadOn ? 'Upload — goes live right away' : 'Upload for approval') + '</button></div>' +
       '<p class="info" id="d-status">Draft status: ' + esc(draftStatus) + (draftStatus === 'pending' ? ' — waiting for Yently to approve it.' : draftStatus === 'approved' ? ' — approved, live now.' : ' — not sent yet.') + '</p>' +
@@ -1717,7 +1781,14 @@
       hours: $('d-hours').value.trim(),
       about: $('d-about').value.trim(),
       icon: draft.icon || '',
-      services: (draft.services || []).slice()
+      services: (draft.services || []).slice(),
+      booking: {
+        maxOrdersPerDay: (function () {
+          var raw = $('setup-bk-max-orders').value.trim();
+          var n = Number(raw);
+          return (raw === '' || !isFinite(n) || n < 0) ? 20 : Math.floor(n);
+        })()
+      }
     };
   }
   function saveDraft(upload) {
