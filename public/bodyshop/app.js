@@ -1504,7 +1504,7 @@
       return;
     }
     el.innerHTML = '<h2>Loan Cars — ' + esc(shop.name) + '</h2>' +
-      '<div class="note">Cars lent to customers while their own car is in the shop. Change the status and job number in the row, then tap Update — setting a car back to Available clears its job.</div>' +
+      '<div class="note">Cars lent to customers while their own car is in the shop. Change the status and job number in the row, then tap Update — setting a car back to Available clears its job. A car that is On loan must be set back to Available before it can be loaned to another job.</div>' +
       (clearCarConfirm
         ? '<p><b>Clear all loan cars?</b> This deletes every loan car for this shop and cannot be undone.</p><div class="row"><button class="small danger" data-clear-car-yes>Yes, clear all</button><button class="small secondary" data-clear-car-no>Keep them</button></div>'
         : ((shopData.loancars || []).length ? '<div class="row"><button class="small danger" data-clear-car>Clear all loan cars</button></div>' : '')) +
