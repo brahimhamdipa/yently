@@ -672,12 +672,12 @@
   /* Best-effort owner email, same shape as the dealer and POS pages: the
      table differs per call (booking, draft approval). */
   /* ---------- Private demo copies (2026-12-26) ----------
-     Master demo: banner + "Get your own private copy" button.
+     Master demo: untouched, as before private copies (2026-12-26, Brahim:
+     no private-copy banner/button on the master; copies come from the
+     website lead form only).
      A copy: banner with hours left; notifyEmail is skipped.
      Expired copy: banner says so (cleanup deletes it lazily). */
   var DEMO_SYSTEM = 'rentals';
-  var DEMO_MASTER_SLUG = 'demo-rental';
-  var DEMO_PARAM = 'c';
   var demoCopyInfo = null;
   function demoHoursLeft(expiresAt) {
     var ms = new Date(expiresAt).getTime() - Date.now();
@@ -696,34 +696,6 @@
     return div;
   }
   function initDemoCopy() {
-    if (SLUG === DEMO_MASTER_SLUG) {
-      demoCopyInfo = { master: true }; /* no emails from the master demo either */
-      var div = demoBanner('<b>This is the Yently Car Rental demo.</b> ' +
-        'Get your own private copy to change anything you like — ' +
-        'it deletes itself in 48 hours and nobody else sees it. ' +
-        '<button id="demo-copy-btn" style="margin-left:8px;background:#f5b301;color:#161d44;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;">Get your own private copy</button>' +
-        '<div id="demo-copy-result" style="margin-top:8px;"></div>');
-      var btn = document.getElementById('demo-copy-btn');
-      btn.addEventListener('click', function () {
-        btn.disabled = true;
-        btn.textContent = 'Creating your copy…';
-        rpc('create_demo_copy', { p_system: DEMO_SYSTEM }).then(function (res) {
-          var link = location.origin + location.pathname + '?' + DEMO_PARAM + '=' + encodeURIComponent(res.slug);
-          document.getElementById('demo-copy-result').innerHTML =
-            'Your private demo is ready (deletes itself in 48 hours):<br>' +
-            '<a href="' + link + '" style="color:#f5b301;font-weight:700;">' + link + '</a><br>' +
-            'Setup login: <b>' + esc(res.username) + '</b> / <b>' + esc(res.password) + '</b>' +
-            ' &nbsp;·&nbsp; Employee password: <b>' + esc(res.employee_password) + '</b><br>' +
-            'Save these — they are shown only once.';
-          btn.textContent = 'Copy created';
-        }).catch(function (e) {
-          btn.disabled = false;
-          btn.textContent = 'Get your own private copy';
-          document.getElementById('demo-copy-result').textContent = 'Error: ' + e.message;
-        });
-      });
-      return;
-    }
     rpc('demo_copy_info', { p_system: DEMO_SYSTEM, p_slug: SLUG }).then(function (info) {
       if (!info) return;
       demoCopyInfo = info;
