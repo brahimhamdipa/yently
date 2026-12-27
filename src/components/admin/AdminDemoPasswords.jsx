@@ -5,8 +5,9 @@ import { supabase } from '../../lib/supabaseClient'
 //
 // Every demo shop / school on the site shares ONE login set: a setup
 // username, a setup password, and an employee (business systems) /
-// teacher (Yently Kids) password. All 22 demo rows — one per system
-// plus the Kids Bundle family, slug LIKE 'demo-%' — currently use
+// teacher (Yently Kids) password. All 22 MASTER demo rows — one per
+// system plus the Kids Bundle family, matched by exact slug below —
+// currently use
 // demo / demo / demo, and the demo pages hand those values out to
 // visitors trying the systems.
 //
@@ -25,36 +26,40 @@ import { supabase } from '../../lib/supabaseClient'
 
 // The 22 shop / school / family tables. All share the same columns:
 // slug, u (setup username), p (setup password), epass
-// (employee / teacher password). Diner's demo slug is
-// 'demo-restaurant' and rentals' is 'demo-rental' — the
-// slug LIKE 'demo-%' filter covers every demo row without
-// enumerating slugs, so no trap here.
+// (employee / teacher password). Each table is matched by its exact
+// master demo slug (diner 'demo-restaurant', rentals 'demo-rental',
+// kids subjects 'demo-<subject>', bundle 'demo-kids'). NEVER widen
+// this to slug LIKE 'demo-%': private demo copies for visitors use
+// slugs like demo-diner-<random> / demo-pos-<random> /
+// demo-barbers-<random> / demo-dealer-<random> with their own random
+// logins, and a pattern match would list them here as "drift" and
+// invite overwriting a live visitor's copy. Exact slugs only.
 // The Kids Bundle family (kids_bundle_accounts) reads like the rest:
 // its demo row is slug 'demo-kids'. The RPC must cover it too, or
 // the family login desyncs from its 9 schools on the next update.
 const DEMO_TABLES = [
-  { table: 'diner_restaurants', label: 'Diner' },
-  { table: 'barbershop_shops', label: 'Barbers' },
-  { table: 'pos_stores', label: 'POS' },
-  { table: 'dealer_shops', label: 'Dealer' },
-  { table: 'employee_shops', label: 'Employee' },
-  { table: 'bodyshop_shops', label: 'Bodyshop' },
-  { table: 'houses_shops', label: 'Houses' },
-  { table: 'doctor_shops', label: 'Doctor' },
-  { table: 'holiday_shops', label: 'Holiday' },
-  { table: 'rentals_shops', label: 'Car Rental' },
-  { table: 'laundry_shops', label: 'Laundry' },
-  { table: 'gym_shops', label: 'Gym' },
-  { table: 'kids_arabic_shops', label: 'Kids Arabic' },
-  { table: 'kids_coding_shops', label: 'Kids Coding' },
-  { table: 'kids_english_shops', label: 'Kids English' },
-  { table: 'kids_french_shops', label: 'Kids French' },
-  { table: 'kids_geography_shops', label: 'Kids Geography' },
-  { table: 'kids_math_shops', label: 'Kids Math' },
-  { table: 'kids_reading_shops', label: 'Kids Reading' },
-  { table: 'kids_science_shops', label: 'Kids Science' },
-  { table: 'kids_spanish_shops', label: 'Kids Spanish' },
-  { table: 'kids_bundle_accounts', label: 'Kids Bundle' },
+  { table: 'diner_restaurants', label: 'Diner', slug: 'demo-restaurant' },
+  { table: 'barbershop_shops', label: 'Barbers', slug: 'demo-barber' },
+  { table: 'pos_stores', label: 'POS', slug: 'demo-pos' },
+  { table: 'dealer_shops', label: 'Dealer', slug: 'demo-dealer' },
+  { table: 'employee_shops', label: 'Employee', slug: 'demo-employee' },
+  { table: 'bodyshop_shops', label: 'Bodyshop', slug: 'demo-bodyshop' },
+  { table: 'houses_shops', label: 'Houses', slug: 'demo-houses' },
+  { table: 'doctor_shops', label: 'Doctor', slug: 'demo-doctor' },
+  { table: 'holiday_shops', label: 'Holiday', slug: 'demo-holiday' },
+  { table: 'rentals_shops', label: 'Car Rental', slug: 'demo-rental' },
+  { table: 'laundry_shops', label: 'Laundry', slug: 'demo-laundry' },
+  { table: 'gym_shops', label: 'Gym', slug: 'demo-gym' },
+  { table: 'kids_arabic_shops', label: 'Kids Arabic', slug: 'demo-arabic' },
+  { table: 'kids_coding_shops', label: 'Kids Coding', slug: 'demo-coding' },
+  { table: 'kids_english_shops', label: 'Kids English', slug: 'demo-english' },
+  { table: 'kids_french_shops', label: 'Kids French', slug: 'demo-french' },
+  { table: 'kids_geography_shops', label: 'Kids Geography', slug: 'demo-geography' },
+  { table: 'kids_math_shops', label: 'Kids Math', slug: 'demo-math' },
+  { table: 'kids_reading_shops', label: 'Kids Reading', slug: 'demo-reading' },
+  { table: 'kids_science_shops', label: 'Kids Science', slug: 'demo-science' },
+  { table: 'kids_spanish_shops', label: 'Kids Spanish', slug: 'demo-spanish' },
+  { table: 'kids_bundle_accounts', label: 'Kids Bundle', slug: 'demo-kids' },
 ]
 
 // The value every row agrees on, or null when rows disagree.
@@ -87,12 +92,12 @@ export default function AdminDemoPasswords() {
     const found = []
     const errs = []
     // One query per table; a failure in one table must not hide the rest.
-    await Promise.all(DEMO_TABLES.map(async ({ table, label }) => {
+    await Promise.all(DEMO_TABLES.map(async ({ table, label, slug }) => {
       try {
         const { data, error: err } = await supabase
           .from(table)
           .select('slug,u,p,epass')
-          .like('slug', 'demo-%')
+          .eq('slug', slug)
         if (err) throw err
         ;(data || []).forEach(r => found.push({ table, label, slug: r.slug, u: r.u, p: r.p, epass: r.epass }))
       } catch (e) {
@@ -175,7 +180,7 @@ export default function AdminDemoPasswords() {
     <div>
       <div className="hero-card">
         <h2>🔑 Demo Passwords</h2>
-        <p>Every demo shop and school on the site shares one login set: a setup username, a setup password, and an employee / teacher password. Change the three values below and tap submit — every demo row in all 22 tables is updated at once. Only demo rows (slug starting with demo-) change; real shops and schools are never touched.</p>
+        <p>Every demo shop and school on the site shares one login set: a setup username, a setup password, and an employee / teacher password. Change the three values below and tap submit — every demo row in all 22 tables is updated at once. Only the 22 master demo rows change; real shops, schools and visitors' private demo copies are never touched.</p>
       </div>
 
       {status && <p className="status">{status}</p>}
