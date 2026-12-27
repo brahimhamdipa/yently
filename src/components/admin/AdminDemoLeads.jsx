@@ -14,6 +14,7 @@ const LABELS = { diner: 'Restaurant', pos: 'POS', barbers: 'Barber', dealer: 'De
 export default function AdminDemoLeads() {
   const [leads, setLeads] = useState(null)
   const [msg, setMsg] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
 
   const load = async () => {
     const { data, error } = await supabase
@@ -31,6 +32,15 @@ export default function AdminDemoLeads() {
     const { error } = await supabase.from('demo_leads').update({ status }).eq('id', lead.id)
     if (error) { setMsg('Error: ' + error.message); return }
     setLeads(leads.map(l => (l.id === lead.id ? { ...l, status } : l)))
+  }
+
+  const deleteLead = async (lead) => {
+    if (confirmDeleteId !== lead.id) { setConfirmDeleteId(lead.id); return }
+    const { error } = await supabase.from('demo_leads').delete().eq('id', lead.id)
+    if (error) { setMsg('Error: ' + error.message); return }
+    setConfirmDeleteId(null)
+    setLeads(leads.filter(l => l.id !== lead.id))
+    setMsg(`Lead deleted: ${lead.name} (${lead.email}). Their demo copy itself stays until it expires.`)
   }
 
   if (leads === null) return <div className="hero-card"><p>Loading demo leads...</p></div>
@@ -69,6 +79,17 @@ export default function AdminDemoLeads() {
               <button type="button" onClick={() => setStatus(lead, 'contacted')}>Mark contacted</button>
             ) : (
               <button type="button" onClick={() => setStatus(lead, 'new')}>Mark new again</button>
+            )}
+            {' '}
+            <button
+              type="button"
+              onClick={() => deleteLead(lead)}
+              style={confirmDeleteId === lead.id ? { background: '#d60000', color: '#fff' } : undefined}
+            >
+              {confirmDeleteId === lead.id ? 'Tap again to delete this lead' : 'Delete'}
+            </button>
+            {confirmDeleteId === lead.id && (
+              <span className="hint"> Deletes the lead only — their demo copy stays until it expires.</span>
             )}
           </div>
         )
