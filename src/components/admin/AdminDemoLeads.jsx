@@ -9,7 +9,7 @@ import { demoUrl } from '../../lib/demoLead'
 // — the follow-up moment is before the 48h expiry. Passwords are not
 // stored here; if a visitor loses theirs, the copy's passes are in
 // All Passes under its slug (readable by design, like every shop).
-const LABELS = { diner: 'Restaurant', pos: 'POS', barbers: 'Barber', dealer: 'Dealer' }
+const LABELS = { diner: 'Restaurant', pos: 'POS', barbers: 'Barber', dealer: 'Dealer', employee: 'Employee', bodyshop: 'Bodyshop', houses: 'Houses', doctor: 'Doctor', holiday: 'Holiday', rentals: 'Car Rental', laundry: 'Laundry', gym: 'Gym' }
 
 export default function AdminDemoLeads() {
   const [leads, setLeads] = useState(null)
