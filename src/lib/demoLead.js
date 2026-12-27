@@ -1,14 +1,26 @@
 import { supabase, NOTIFY_EMAIL } from './supabaseClient'
 
-// Private-demo lead flow (approved 2026-12-26). The four systems with
-// private demo copies; every other system keeps the old interest flow.
-// systemName values are the exact strings the ad pages pass to
-// DemoInterestPopup today, so no ad page changes are needed.
+// Private-demo lead flow (approved 2026-12-26). The 12 Business
+// Systems with private demo copies; every other system (the Kids
+// subject pages) keeps the old interest flow. systemName values are
+// the exact strings the ad pages pass to DemoInterestPopup today, so
+// no ad page changes are needed. Keys are the owner_type / folder
+// names (addonSystems.js), folders match the keys, and the query
+// params are the ones each folder app reads its slug from
+// (middleware.js PARAM_BY_SYSTEM). Order matches addonSystems.js.
 export const DEMO_SYSTEMS = {
   'Restaurant ordering page': { key: 'diner', label: 'Restaurant', url: (slug) => `https://yently.com/diner/?r=${slug}` },
   'Point of sale page': { key: 'pos', label: 'POS', url: (slug) => `https://yently.com/pos/?s=${slug}` },
   'Barbershop booking page': { key: 'barbers', label: 'Barber', url: (slug) => `https://yently.com/barbers/?s=${slug}` },
   'Dealer website': { key: 'dealer', label: 'Dealer', url: (slug) => `https://yently.com/dealer/?d=${slug}` },
+  'Employee time page': { key: 'employee', label: 'Employee', url: (slug) => `https://yently.com/employee/?e=${slug}` },
+  'Bodyshop management': { key: 'bodyshop', label: 'Bodyshop', url: (slug) => `https://yently.com/bodyshop/?b=${slug}` },
+  'Houses page': { key: 'houses', label: 'Houses', url: (slug) => `https://yently.com/houses/?h=${slug}` },
+  'Doctor booking page': { key: 'doctor', label: 'Doctor', url: (slug) => `https://yently.com/doctor/?doc=${slug}` },
+  'Holiday rentals page': { key: 'holiday', label: 'Holiday', url: (slug) => `https://yently.com/holiday/?hol=${slug}` },
+  'Car rental page': { key: 'rentals', label: 'Car Rental', url: (slug) => `https://yently.com/rentals/?c=${slug}` },
+  'Laundry page': { key: 'laundry', label: 'Laundry', url: (slug) => `https://yently.com/laundry/?l=${slug}` },
+  'Gym page': { key: 'gym', label: 'Gym', url: (slug) => `https://yently.com/gym/?s=${slug}` },
 }
 
 export const demoUrl = (systemKey, slug) => {
