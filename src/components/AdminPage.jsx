@@ -16,6 +16,7 @@ import AdminChat from './admin/AdminChat'
 
 import AdminAllPasses from './admin/AdminAllPasses'
 import AdminDemoPasswords from './admin/AdminDemoPasswords'
+import AdminDemoLeads from './admin/AdminDemoLeads'
 import AdminAllApprovals from './admin/AdminAllApprovals'
 import AdminAllOrders from './admin/AdminAllOrders'
 import AdminSystemsOrders from './admin/AdminSystemsOrders'
@@ -214,6 +215,7 @@ const MENUS = [
   { n: 5, name: 'Chat', items: [
     { label: 'All Passes', section: 'all-passes' },
     { label: 'Demo Passwords', section: 'demo-passwords' },
+    { label: 'Demo Leads', section: 'demo-leads' },
     { label: 'All Approvals', section: 'all-approvals' },
     { label: 'Systems Orders', section: 'systems-orders' },
     { label: 'Shop Orders', section: 'shop-orders' },
@@ -409,6 +411,7 @@ export default function AdminPage() {
       {section === 'chat' && <AdminChat />}
       {section === 'all-passes' && <AdminAllPasses />}
       {section === 'demo-passwords' && <AdminDemoPasswords />}
+      {section === 'demo-leads' && <AdminDemoLeads />}
       {section === 'all-approvals' && <AdminAllApprovals />}
       {section === 'systems-orders' && <AdminSystemsOrders />}
       {section === 'shop-orders' && <AdminShopOrders />}
