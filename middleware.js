@@ -45,8 +45,12 @@ const KNOWN = new Set([
   'track', // public order tracking — never a clean link (see /track route)
   'extra-students', // extra-student places — never a clean link
   'pass-recovery', // pass recovery — never a clean link (see /pass-recovery route)
-  'shop', // shop seller login — never a clean link (see /shop route)
-  'cars', // cars seller login — never a clean link (see /cars route)
+  'flights', // Flights hub — never a clean link (see /flights route)
+  'shop', // Shop hub — never a clean link (see /shop route)
+  'cars', // Cars hub — never a clean link (see /cars route)
+  'shoplogin', // shop seller login — never a clean link (see /shoplogin route)
+  'carslogin', // car seller login — never a clean link (see /carslogin route)
+  'sell-a-car', // Sell a Car page — never a clean link (see /sell-a-car route)
   'pos',
   'diner',
   'barbers',
