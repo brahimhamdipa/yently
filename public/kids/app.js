@@ -155,6 +155,7 @@
     }
     if (!student) {
       /* Step 2: pick a kid. A kid with a PIN set must enter it. */
+      html += '<div class="row" style="margin-bottom:12px"><button id="home-sign-out" class="secondary">Sign out</button></div>';
       html += '<div class="card"><h2>👋 Hello!</h2><p class="info">Who is playing today? — Pick your name:</p>';
       if (!students.length) {
         html += '<p class="info">No students yet. Ask your teacher to add names in a subject\'s Setup.</p>';
@@ -175,7 +176,6 @@
           '<div class="row"><button id="pin-ok">OK</button><button id="pin-cancel" class="secondary">Cancel</button></div>' +
           '<div id="pin-out" style="margin-top:12px"></div></div>';
       }
-      html += '<div class="row"><button id="home-sign-out" class="secondary">Sign out</button></div>';
       el.innerHTML = html;
       el.querySelectorAll('[data-student]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -232,6 +232,7 @@
     }
     /* Step 3: all 9 subjects, one tap each. The picked kid carries
        into every subject — no second login, no second PIN. */
+    html += '<div class="row" style="margin-bottom:12px"><button id="home-switch-kid" class="secondary">Switch kid</button><button id="home-sign-out" class="secondary">Sign out</button></div>';
     html += '<div class="card"><h2>🎉 Hi ' + esc(student) + '! Pick a subject:</h2>' +
       '<p class="info">One login opens all 9 subjects — tap one to play. Use the subject dropdown menu at the top of any subject to switch, or come back here.</p></div>' +
       '<div class="subject-grid">';
@@ -241,7 +242,7 @@
         '<div class="subject-name">' + s.label + '</div>' +
         '<div class="subject-go">' + s.line + ' — Play →</div></a>';
     });
-    html += '</div><div class="row" style="margin-top:12px"><button id="home-switch-kid" class="secondary">Switch kid</button><button id="home-sign-out" class="secondary">Sign out</button></div>';
+    html += '</div>';
     el.innerHTML = html;
     $('home-switch-kid').addEventListener('click', function () {
       student = '';
