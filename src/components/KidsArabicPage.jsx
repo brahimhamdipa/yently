@@ -4,7 +4,6 @@ import { useBusinessCart, KIDS_BUNDLE_PLAN_KEY, kidsBundleLinePrice } from '../l
 import KidsExtraStudents from './KidsExtraStudents'
 import { KidsTopBar } from './KidsMenu'
 import FloatingAddToCart from './FloatingAddToCart'
-import DemoInterestPopup from './DemoInterestPopup'
 
 // Sales page for the Kids Arabic page (reached from More ▾ → Yently
 // Kids → Arabic). One product only: a learning page for children, with
@@ -36,7 +35,6 @@ export default function KidsArabicPage({ go }) {
   const [form, setForm] = useState({ name: '', school: '', email: '', phone: '', message: '' })
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [demoOpen, setDemoOpen] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
   const handleSubmit = async (e) => {
@@ -116,14 +114,6 @@ export default function KidsArabicPage({ go }) {
           <button onClick={() => addPlan(KIDS_BUNDLE_PLAN_KEY, extraKids, '', { term })}>Add to cart — ${totalPrice}/{term === 'yearly' ? 'year' : 'month'}</button>
         )}
       </div>
-
-      <div className="hero-card" style={{ textAlign: 'center' }}>
-        <h3>Try the demo school</h3>
-        <p>See the Kids Arabic page working before you ask for one — tap below and we'll send you the demo link.</p>
-        <button type="button" onClick={() => setDemoOpen(true)}>Interested in a demo?</button>
-      </div>
-
-      {demoOpen && <DemoInterestPopup systemName="Kids Arabic page" onClose={() => setDemoOpen(false)} />}
 
       <form className="form-card wide" onSubmit={handleSubmit}>
         <h3>Get your Kids Arabic page</h3>
