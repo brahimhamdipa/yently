@@ -12,6 +12,7 @@ import FlightContactPage from './components/FlightContactPage'
 import FlightsHubPage from './components/FlightsHubPage'
 import ShopHubPage from './components/ShopHubPage'
 import CarHubPage from './components/CarHubPage'
+import CarSellPage from './components/CarSellPage'
 import FlightPayPage from './components/FlightPayPage'
 import ClothesPage from './components/ClothesPage'
 import ServicesPage from './components/ServicesPage'
@@ -92,7 +93,7 @@ const DEEP_LINK_SYSTEMS = new Set([
   'kids-hub', 'kids-math', 'kids-english', 'kids-arabic', 'kids-french',
   'kids-spanish', 'kids-science', 'kids-geography', 'kids-coding',
   'kids-reading',
-  'flights', 'flights-hub', 'shop-hub', 'cars-hub', 'cars', 'car-seller', 'car-seller-soon', 'reserve', 'flight-pay', 'flight-contact', 'services',
+  'flights', 'flights-hub', 'shop-hub', 'cars-hub', 'cars', 'sell-car', 'car-seller', 'car-seller-soon', 'reserve', 'flight-pay', 'flight-contact', 'services',
 ])
 
 // Reads ?add=<plan key> once, adds that plan to the shared Business
@@ -202,7 +203,10 @@ export default function App() {
   // form opens the same way, at yently.com/<form name>. The seller
   // logins have buttons too — Seller login on the Shop hub and menu,
   // and on the Cars hub and menu — and they also open directly at
-  // yently.com/shop and yently.com/cars.
+  // yently.com/shoplogin and yently.com/carslogin. The shareable
+  // hub links yently.com/flights, yently.com/shop and yently.com/cars
+  // open the Flights, Shop and Cars hubs, and yently.com/sell-a-car
+  // opens the Sell a Car page.
   const [tab, setTab] = useState(() => {
     const path = window.location.pathname.replace(/\/$/, '')
     if (path === '/admin') return 'admin'
@@ -212,8 +216,12 @@ export default function App() {
     if (path === '/pass-recovery') return 'pass-recovery'
     if (path === '/agreement') return 'agreement'
     if (path === '/faq') return 'faq'
-    if (path === '/shop') return 'shop-seller'
-    if (path === '/cars') return 'car-seller'
+    if (path === '/flights') return 'flights-hub'
+    if (path === '/shop') return 'shop-hub'
+    if (path === '/cars') return 'cars-hub'
+    if (path === '/shoplogin') return 'shop-seller'
+    if (path === '/carslogin') return 'car-seller'
+    if (path === '/sell-a-car') return 'sell-car'
     if (path !== '' && path !== '/') return 'provider-form'
     const system = new URLSearchParams(window.location.search).get('system')
     if (system && DEEP_LINK_SYSTEMS.has(system)) return system
@@ -221,7 +229,7 @@ export default function App() {
   })
   const [formSlug, setFormSlug] = useState(() => {
     const path = window.location.pathname.replace(/\/$/, '')
-    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/faq' && path !== '/shop' && path !== '/cars') return decodeURIComponent(path.slice(1))
+    if (path !== '' && path !== '/' && path !== '/admin' && path !== '/track' && path !== '/demo-live-chat' && path !== '/demo-chat' && path !== '/direct-upload' && path !== '/pass-recovery' && path !== '/agreement' && path !== '/faq' && path !== '/flights' && path !== '/shop' && path !== '/cars' && path !== '/shoplogin' && path !== '/carslogin' && path !== '/sell-a-car') return decodeURIComponent(path.slice(1))
     return null
   })
   const [providerId, setProviderId] = useState(null)
@@ -269,9 +277,11 @@ export default function App() {
     // admin shows /admin, entering a provider form shows /<name>,
     // entering the live-chat demo shows /demo-live-chat, entering
     // order tracking shows /track, entering pass recovery shows
-    // /pass-recovery, entering the shop seller login shows /shop,
-    // entering the car seller login shows /cars, entering FAQ shows
-    // /faq, and leaving any of them returns to /.
+    // /pass-recovery, entering the Flights hub shows /flights, the
+    // Shop hub /shop, the Cars hub /cars, the shop seller login
+    // /shoplogin, the car seller login /carslogin, Sell a Car
+    // /sell-a-car, entering FAQ shows /faq, and leaving any of them
+    // for another tab returns to /.
     const path = window.location.pathname.replace(/\/$/, '')
     const onAdmin = path === '/admin'
     const onTrack = path === '/track'
@@ -280,9 +290,13 @@ export default function App() {
     const onPass = path === '/pass-recovery'
     const onAgreement = path === '/agreement'
     const onFaq = path === '/faq'
+    const onFlights = path === '/flights'
     const onShop = path === '/shop'
     const onCars = path === '/cars'
-    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onPass && !onAgreement && !onFaq && !onShop && !onCars
+    const onShopLogin = path === '/shoplogin'
+    const onCarsLogin = path === '/carslogin'
+    const onSellCar = path === '/sell-a-car'
+    const onForm = path !== '' && path !== '/' && !onAdmin && !onTrack && !onDemo && !onDirect && !onPass && !onAgreement && !onFaq && !onFlights && !onShop && !onCars && !onShopLogin && !onCarsLogin && !onSellCar
     if (t === 'admin' && !onAdmin) window.history.replaceState(null, '', '/admin')
     else if (t === 'track' && !onTrack) window.history.replaceState(null, '', '/track')
     else if (t === 'demo-live-chat' && !onDemo) window.history.replaceState(null, '', '/demo-live-chat')
@@ -290,10 +304,14 @@ export default function App() {
     else if (t === 'pass-recovery' && !onPass) window.history.replaceState(null, '', '/pass-recovery')
     else if (t === 'agreement' && !onAgreement) window.history.replaceState(null, '', '/agreement')
     else if (t === 'faq' && !onFaq) window.history.replaceState(null, '', '/faq')
-    else if (t === 'shop-seller' && !onShop) window.history.replaceState(null, '', '/shop')
-    else if (t === 'car-seller' && !onCars) window.history.replaceState(null, '', '/cars')
+    else if (t === 'flights-hub' && !onFlights) window.history.replaceState(null, '', '/flights')
+    else if (t === 'shop-hub' && !onShop) window.history.replaceState(null, '', '/shop')
+    else if (t === 'cars-hub' && !onCars) window.history.replaceState(null, '', '/cars')
+    else if (t === 'shop-seller' && !onShopLogin) window.history.replaceState(null, '', '/shoplogin')
+    else if (t === 'car-seller' && !onCarsLogin) window.history.replaceState(null, '', '/carslogin')
+    else if (t === 'sell-car' && !onSellCar) window.history.replaceState(null, '', '/sell-a-car')
     else if (t === 'provider-form' && param && !onForm) window.history.replaceState(null, '', '/' + param)
-    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'faq' && t !== 'shop-seller' && t !== 'car-seller' && (onAdmin || onTrack || onForm || onDemo || onDirect || onPass || onAgreement || onFaq || onShop || onCars)) window.history.replaceState(null, '', '/')
+    else if (t !== 'admin' && t !== 'track' && t !== 'provider-form' && t !== 'demo-live-chat' && t !== 'direct-upload' && t !== 'pass-recovery' && t !== 'agreement' && t !== 'faq' && t !== 'flights-hub' && t !== 'shop-hub' && t !== 'cars-hub' && t !== 'shop-seller' && t !== 'car-seller' && t !== 'sell-car' && (onAdmin || onTrack || onForm || onDemo || onDirect || onPass || onAgreement || onFaq || onFlights || onShop || onCars || onShopLogin || onCarsLogin || onSellCar)) window.history.replaceState(null, '', '/')
   }
   // Back to the page the customer actually came from (or nowhere on a
   // fresh load, in which case pages hide their back link).
@@ -316,7 +334,7 @@ export default function App() {
   // and Kids tabs), because the Cars hub sells the two Cars plans
   // (car:onetime $5, car:monthly $20/month) through the business cart
   // and the Cars top bar shows the cart icon with its live count.
-  const CARS_TABS = ['cars', 'contact', 'car-seller', 'car-seller-soon', 'cars-hub']
+  const CARS_TABS = ['cars', 'contact', 'car-seller', 'car-seller-soon', 'cars-hub', 'sell-car']
   const inBusiness = BUSINESS_TABS.includes(tab)
   const inCars = CARS_TABS.includes(tab)
   const inFlights = ['flights', 'flights-hub', 'reserve', 'flight-pay', 'flight-contact'].includes(tab)
@@ -382,6 +400,7 @@ export default function App() {
             <DeepLinkCartAdder go={go} />
             {tab === 'cars' && <CarSection go={go} />}
             {tab === 'cars-hub' && <CarHubPage go={go} />}
+            {tab === 'sell-car' && <CarSellPage go={go} />}
             {tab === 'car-seller' && <CarSellerFormPage go={go} />}
             {tab === 'car-seller-soon' && <CarSellerSoonPage go={go} />}
             {tab === 'contact' && <ContactPage go={go} />}
