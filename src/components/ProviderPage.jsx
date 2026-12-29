@@ -60,12 +60,9 @@ export default function ProviderPage({ providerId, go, goBack }) {
       </div>
 
       <div className="form-card wide store-info store-detail-card">
+        {n > 0 && (
         <div className="slideshow store-photos">
-          {n > 0 ? (
             <img src={images[idx]} alt={store.name} onClick={() => setZoom(true)} title="Click to enlarge" />
-          ) : (
-            <div className="no-photo">No photos yet</div>
-          )}
           {n > 1 && (
             <>
               <button className="slide-btn prev" onClick={() => setIdx(i => (i - 1 + n) % n)} aria-label="Previous photo">‹</button>
@@ -74,6 +71,7 @@ export default function ProviderPage({ providerId, go, goBack }) {
             </>
           )}
         </div>
+        )}
 
         <div className="card-body">
         <h3>Visit us</h3>

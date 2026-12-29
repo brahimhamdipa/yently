@@ -22,12 +22,9 @@ function ProviderCard({ store, onShop, onView }) {
   const place = [store.city, store.country].filter(Boolean).join(', ')
   return (
     <div className="card">
+      {n > 0 && (
       <div className="slideshow">
-        {n > 0 ? (
           <img src={images[idx]} alt={store.name} onClick={() => setZoom(true)} title="Click to enlarge" />
-        ) : (
-          <div className="no-photo">No photos yet</div>
-        )}
         {n > 1 && (
           <>
             <button className="slide-btn prev" onClick={() => setIdx(i => (i - 1 + n) % n)} aria-label="Previous photo">‹</button>
@@ -36,6 +33,7 @@ function ProviderCard({ store, onShop, onView }) {
           </>
         )}
       </div>
+      )}
       <div className="card-body">
         <h3>{store.name}</h3>
         {place && <p>📍 {place}{store.zip ? ` ${store.zip}` : ''}</p>}
