@@ -49,12 +49,9 @@ function ItemCard({ item, rows, onAdded, onOpen }) {
 
   return (
     <div className="card">
+      {n > 0 && (
       <div className="slideshow">
-        {n > 0 ? (
           <img src={images[idx]} alt={item.name} loading="lazy" onClick={() => setZoom(true)} title="Click to enlarge" />
-        ) : (
-          <div className="no-photo">No photos yet</div>
-        )}
         {n > 1 && (
           <>
             <button className="slide-btn prev" onClick={() => setIdx(i => (i - 1 + n) % n)} aria-label="Previous photo">‹</button>
@@ -63,6 +60,7 @@ function ItemCard({ item, rows, onAdded, onOpen }) {
           </>
         )}
       </div>
+      )}
       <div className="card-body">
         <h3 className="clickable-title" onClick={onOpen}>{item.name}</h3>
         <p className="g-price">{money(item.price)}</p>

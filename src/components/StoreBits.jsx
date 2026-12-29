@@ -21,14 +21,11 @@ export function CardSlideshow({ images, name }) {
   const [zoom, setZoom] = useState(false)
   const pics = images || []
   const n = pics.length
+  if (n === 0) return null
   return (
     <>
       <div className="slideshow">
-        {n > 0 ? (
-          <img src={pics[idx]} alt={name} loading="lazy" onClick={() => setZoom(true)} title="Click to enlarge" />
-        ) : (
-          <div className="no-photo">No photos yet</div>
-        )}
+        <img src={pics[idx]} alt={name} loading="lazy" onClick={() => setZoom(true)} title="Click to enlarge" />
         {n > 1 && (
           <>
             <button className="slide-btn prev" onClick={() => setIdx(i => (i - 1 + n) % n)} aria-label="Previous photo">‹</button>

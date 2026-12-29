@@ -172,13 +172,11 @@ export default function BagsPage({ go }) {
           const sep = separateTotal(bag)
           return (
             <div className="card" key={bag.id}>
-              <div className="slideshow">
-                {images.length > 0 ? (
+              {images.length > 0 && (
+                <div className="slideshow">
                   <img src={images[0]} alt={bag.name} />
-                ) : (
-                  <div className="no-photo">No photos yet</div>
-                )}
-              </div>
+                </div>
+              )}
               <div className="card-body">
                 <h3 className="clickable-title" onClick={() => openDetails(bag)}>{bag.name}</h3>
                 <p className="g-price">{money(bag.price)}</p>
