@@ -72,6 +72,13 @@ export default function CartCheckout({ products, onOrderPlaced }) {
   // { fromdel: { itemId: [rows] }, topick: { itemId: [rows] } }.
   const [itemLocs, setItemLocs] = useState({ fromdel: {}, topick: {} })
 
+  // Whether the location load for the current cart items finished
+  // (true) or is still running / failed (false / 'error'). The
+  // Delivery/Pickup buttons must not silently select a mode before
+  // this is true: with no locations loaded yet there is no list to
+  // show, and the order would go through with no location chosen.
+  const [itemLocsState, setItemLocsState] = useState('loading')
+
   // Variant (subCategory) rows per store item, for variant cart lines:
   // { itemId: [rows] }.
   const [itemVariants, setItemVariants] = useState({})
@@ -150,9 +157,12 @@ export default function CartCheckout({ products, onOrderPlaced }) {
 
   // Locations for every store item currently in the cart.
   useEffect(() => {
-    if (cartStoreItemIds.length === 0) { setItemLocs({ fromdel: {}, topick: {} }); return }
+    if (cartStoreItemIds.length === 0) { setItemLocs({ fromdel: {}, topick: {} }); setItemLocsState('ready'); return }
     let alive = true
-    loadItemLocations(cartStoreItemIds).then(d => { if (alive) setItemLocs(d) }).catch(() => {})
+    setItemLocsState('loading')
+    loadItemLocations(cartStoreItemIds)
+      .then(d => { if (alive) { setItemLocs(d); setItemLocsState('ready') } })
+      .catch(() => { if (alive) setItemLocsState('error') })
     return () => { alive = false }
   }, [cartStoreItemIds.join(',')])
 
@@ -262,7 +272,52 @@ export default function CartCheckout({ products, onOrderPlaced }) {
     return rows
   }
 
+  // True when at least one item in the section has linked locations
+  // for this mode (so a location choice exists to make).
+  const hasLinkedLocs = (section, mode) => {
+    const map = mode === 'delivery' ? itemLocs.fromdel : itemLocs.topick
+    return section.lines.some(l => (map[l.itemId] || []).length > 0)
+  }
+
+  // Order guard: when locations exist for the chosen mode, one must
+  // be picked before the order/hold can be placed. Reopens the list
+  // so the customer can pick right away. Returns true when placing
+  // may continue (location picked, or the store lists no locations
+  // for this mode at all — then the store arranges it with the
+  // customer, as before).
+  const locationGuardOk = (section, fulfillment) => {
+    const sel = selectedLoc[section.key]
+    if (sel && sel.mode === fulfillment) return true
+    if (itemLocsState !== 'ready') {
+      setSectionStatus(s => ({ ...s, [section.key]: itemLocsState === 'error'
+        ? 'We could not load the locations. Please refresh the page and try again.'
+        : 'Loading locations — please wait a moment, then tap ' + (fulfillment === 'pickup' ? 'Pickup' : 'Delivery') + ' again.' }))
+      return false
+    }
+    if (!hasLinkedLocs(section, fulfillment)) return true
+    const rows = popupCandidates(section, fulfillment)
+    if (!rows) {
+      setSectionStatus(s => ({ ...s, [section.key]: fulfillment === 'pickup'
+        ? 'These items do not share a common pickup location. Please order them separately, or choose Delivery.'
+        : 'These items do not share a common delivery location. Please order them separately, or choose Pickup.' }))
+      return false
+    }
+    setSectionStatus(s => ({ ...s, [section.key]: fulfillment === 'pickup'
+      ? 'Please choose a pickup location first.'
+      : 'Please choose a delivery location first.' }))
+    setPopup({ sectionKey: section.key, mode: fulfillment, rows }); setPopupQuery('')
+    return false
+  }
+
   const handleFulfillClick = (section, mode) => {
+    // Locations not loaded yet (or failed): say so instead of just
+    // darkening the button with no list and no message.
+    if (itemLocsState !== 'ready') {
+      setSectionStatus(s => ({ ...s, [section.key]: itemLocsState === 'error'
+        ? 'We could not load the locations. Please refresh the page and try again.'
+        : 'Loading locations — please wait a moment, then tap ' + (mode === 'pickup' ? 'Pickup' : 'Delivery') + ' again.' }))
+      return
+    }
     const rows = popupCandidates(section, mode)
     // Delivery coverage: the customer already typed an address and the
     // section's items have linked delivery locations — only offer the
@@ -287,9 +342,25 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       setPopup({ sectionKey: section.key, mode, rows: covered }); setPopupQuery('')
       return
     }
+    if (!rows && hasLinkedLocs(section, mode)) {
+      // Locations exist but no single one covers every item: refuse
+      // the choice with a clear message instead of selecting silently.
+      setSectionStatus(s => ({ ...s, [section.key]: mode === 'pickup'
+        ? 'These items do not share a common pickup location. Please order them separately, or choose Delivery.'
+        : 'These items do not share a common delivery location. Please order them separately, or choose Pickup.' }))
+      return
+    }
     setChosen(c => ({ ...c, [section.key]: mode }))
-    setSectionStatus(s => ({ ...s, [section.key]: '' }))
-    if (rows) { setPopup({ sectionKey: section.key, mode, rows }); setPopupQuery('') }
+    if (rows) {
+      setSectionStatus(s => ({ ...s, [section.key]: '' }))
+      setPopup({ sectionKey: section.key, mode, rows }); setPopupQuery('')
+    } else {
+      // The store lists no locations for this mode: select it, but
+      // tell the customer the store will arrange it with them.
+      setSectionStatus(s => ({ ...s, [section.key]: mode === 'pickup'
+        ? 'No pickup locations are listed for these items yet — the store will contact you to arrange pickup.'
+        : 'No delivery locations are listed for these items yet — the store will contact you to arrange delivery.' }))
+    }
   }
 
   // Grocery sections have no popups: picking a mode just selects it
@@ -346,6 +417,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       setSectionStatus(s => ({ ...s, [section.key]: 'Please enter your delivery address.' }))
       return
     }
+    if (!locationGuardOk(section, fulfillment)) return
     setPlacing(p => ({ ...p, [section.key]: true }))
     setSectionStatus(s => ({ ...s, [section.key]: 'Placing your order...' }))
     try {
@@ -476,6 +548,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       setSectionStatus(s => ({ ...s, [section.key]: 'Please enter your delivery address.' }))
       return
     }
+    if (!locationGuardOk(section, fulfillment)) return
     setPlacing(p => ({ ...p, [section.key]: true }))
     setSectionStatus(s => ({ ...s, [section.key]: 'Placing your hold...' }))
     try {
