@@ -178,7 +178,7 @@ return Object.values(map).sort((a, b) => a.label.localeCompare(b.label))
                 {item.barCode && <p className="hint">Barcode: {item.barCode}</p>}
                 <p className="item-badges">
                   {item.delivery && <span className="badge">🚚 Delivery</span>}
-                  {item.pickup && <span className="badge">🏪 Pickup</span>}
+                  {item.pickup && <span className="badge">{/yently/i.test(item.provider?.name || '') ? '🏢 Workplace delivery' : '🏪 Pickup'}</span>}
                 </p>
                 {rows.length >= 2 && (
                   <VariantMatrix rows={rows} onChange={(row) => setPicked(prev => ({ ...prev, [item.id]: row }))} />

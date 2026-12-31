@@ -279,6 +279,12 @@ export default function CartCheckout({ products, onOrderPlaced }) {
     return section.lines.some(l => (map[l.itemId] || []).length > 0)
   }
 
+  // Yently's own stores deliver to participating workplaces, where
+  // employees pick their orders up (break room). For those sections
+  // the wording names the workplace instead of "pickup", which would
+  // wrongly suggest driving to a store. Other stores keep Pickup.
+  const isWorkplace = (section) => section.kind === 'store' && /yently/i.test(section.title || '')
+
   // Order guard: when locations exist for the chosen mode, one must
   // be picked before the order/hold can be placed. Reopens the list
   // so the customer can pick right away. Returns true when placing
@@ -303,7 +309,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       return false
     }
     setSectionStatus(s => ({ ...s, [section.key]: fulfillment === 'pickup'
-      ? 'Please choose a pickup location first.'
+      ? isWorkplace(section) ? 'Please choose your workplace first.' : 'Please choose a pickup location first.'
       : 'Please choose a delivery location first.' }))
     setPopup({ sectionKey: section.key, mode: fulfillment, rows }); setPopupQuery('')
     return false
@@ -358,7 +364,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       // The store lists no locations for this mode: select it, but
       // tell the customer the store will arrange it with them.
       setSectionStatus(s => ({ ...s, [section.key]: mode === 'pickup'
-        ? 'No pickup locations are listed for these items yet — the store will contact you to arrange pickup.'
+        ? (isWorkplace(section) ? 'No workplaces are listed for these items yet — we will contact you to arrange delivery to your workplace.' : 'No pickup locations are listed for these items yet — the store will contact you to arrange pickup.')
         : 'No delivery locations are listed for these items yet — the store will contact you to arrange delivery.' }))
     }
   }
@@ -671,15 +677,15 @@ export default function CartCheckout({ products, onOrderPlaced }) {
                   </div>
                 ))}
                 <p className="cart-total">Section total: <b>{money(total)}</b></p>
-                {!canDeliver && canPickup && <p className="hint">Pickup only for this store. Click Pickup below to choose the place where you want your order delivered.</p>}
+                {!canDeliver && canPickup && <p className="hint">{isWorkplace(section) ? 'We deliver to participating workplaces. Choose your workplace below — your order will be brought there for you to pick up.' : 'Pickup only for this store. Click Pickup below to choose the place where you want your order delivered.'}</p>}
                 <div className="trip-tabs fulfill-tabs">
                   {canDeliver && <button type="button" className={chosen[section.key] === 'delivery' ? 'active' : ''} onClick={() => section.kind === 'grocery' ? handleGroceryClick(section, 'delivery') : handleFulfillClick(section, 'delivery')}>🚚 Delivery</button>}
-                  {canPickup && <button type="button" className={chosen[section.key] === 'pickup' ? 'active' : ''} onClick={() => section.kind === 'grocery' ? handleGroceryClick(section, 'pickup') : handleFulfillClick(section, 'pickup')}>🏪 Pickup</button>}
+                  {canPickup && <button type="button" className={chosen[section.key] === 'pickup' ? 'active' : ''} onClick={() => section.kind === 'grocery' ? handleGroceryClick(section, 'pickup') : handleFulfillClick(section, 'pickup')}>{isWorkplace(section) ? '🏢 Choose workplace' : '🏪 Pickup'}</button>}
                 </div>
                 {!canDeliver && !canPickup && <p className="hint">Nothing in this section supports delivery or pickup — remove those items to continue.</p>}
                 {sel && sel.mode === fulfillment && (
                   <div className="addr-box">
-                    <b>{sel.mode === 'delivery' ? 'Delivery to:' : 'Pickup at:'}</b>
+                    <b>{sel.mode === 'delivery' ? 'Delivery to:' : isWorkplace(section) ? 'Your workplace:' : 'Pickup at:'}</b>
                     <p>📍 {sel.label}</p>
                   </div>
                 )}
@@ -732,14 +738,16 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       )}
 
       {popup && (() => {
+        const popupSection = sections.find(sec => sec.key === popup.sectionKey)
+        const workplacePopup = popup.mode === 'pickup' && popupSection && isWorkplace(popupSection)
         const needle = popupQuery.trim().toLowerCase()
         const rows = needle ? popup.rows.filter(r => JSON.stringify(r).toLowerCase().includes(needle)) : popup.rows
         return (
           <div onClick={closePopup} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: 20, width: '100%', maxWidth: 520, maxHeight: '80vh', overflowY: 'auto', position: 'relative' }}>
               <button type="button" onClick={closePopup} aria-label="Close" style={{ position: 'absolute', top: 8, right: 12, fontSize: 20, lineHeight: 1, background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
-              <h3 style={{ marginTop: 0, paddingRight: 24 }}>{popup.mode === 'delivery' ? 'Choose a delivery location' : 'Choose a pickup location'}</h3>
-              {popup.mode === 'pickup' && <p className="hint" style={{ marginTop: 4 }}>Choose the place where you want your order delivered — your order will be brought there.</p>}
+              <h3 style={{ marginTop: 0, paddingRight: 24 }}>{popup.mode === 'delivery' ? 'Choose a delivery location' : workplacePopup ? 'Choose your workplace' : 'Choose a pickup location'}</h3>
+              {popup.mode === 'pickup' && <p className="hint" style={{ marginTop: 4 }}>{workplacePopup ? 'We deliver your order to your workplace — pick it up there, in the break room.' : 'Choose the place where you want your order delivered — your order will be brought there.'}</p>}
               <input placeholder="Search locations..." value={popupQuery} onChange={e => setPopupQuery(e.target.value)} autoFocus style={{ width: '100%', boxSizing: 'border-box', fontSize: 16 }} />
               <div style={{ marginTop: 12 }}>
                 {rows.length === 0 && <p className="hint">No locations match.</p>}

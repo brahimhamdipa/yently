@@ -21,7 +21,7 @@ import ScrollTopButton from './ScrollTopButton'
 // This fixes the old dead end where an item found on a category page
 // vanished here because only "Store products" were listed.
 
-function ItemCard({ item, rows, onAdded, onOpen }) {
+function ItemCard({ item, rows, onAdded, onOpen, providerName }) {
 
   const [idx, setIdx] = useState(0)
 
@@ -69,7 +69,7 @@ function ItemCard({ item, rows, onAdded, onOpen }) {
         {item.categories && item.categories.length > 0 && <p className="hint">{item.categories.map(c => c.label).join(' · ')}</p>}
         <p className="item-badges">
           {item.delivery && <span className="badge">🚚 Delivery</span>}
-          {item.pickup && <span className="badge">🏪 Pickup</span>}
+          {item.pickup && <span className="badge">{/yently/i.test(providerName || '') ? '🏢 Workplace delivery' : '🏪 Pickup'}</span>}
         </p>
         {variantRows.length >= 2 && (
           <VariantMatrix rows={variantRows} onChange={setPicked} />
@@ -199,6 +199,7 @@ export default function StoreOrderPage({ providerId, go, goBack }) {
             rows={(itemVariants?.[item.id]) || []}
             onAdded={onItemAdded}
             onOpen={() => go('item-detail', item.id)}
+            providerName={provider?.name}
           />
         ))}
       </div>

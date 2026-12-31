@@ -11,7 +11,7 @@ import { useCountryFilter, matchesCountry } from '../lib/countryFilter'
 // in store_bag_slots — one row per slot (label, category, qty). The
 // customer picks one product per slot when adding the bag to the cart
 // (a slot with only one product is picked for them); the bag price is
-// flat, whatever they pick. Delivery only — bags never offer pickup.
+// flat, whatever they pick. Workplace delivery: bags are delivered to participating workplaces and picked up there.
 // Bags never appear on the Products page, and the item detail page
 // never adds one plain, so a bag in the cart always has its picks.
 export default function BagsPage({ go }) {
@@ -144,7 +144,7 @@ export default function BagsPage({ go }) {
       <GroceryTopBar go={go} />
       <div className="hero-card">
         <h2>🎒 Yently Bags</h2>
-        <p>Snack bags put together by Yently — a mix of chips, drinks, sweets and more in every bag, for less than buying each one on its own. Pick your flavors for each bag when you add it to your cart. Delivery only.</p>
+        <p>Snack bags put together by Yently — a mix of chips, drinks, sweets and more in every bag, for less than buying each one on its own. Pick your flavors for each bag when you add it to your cart. Delivered to participating workplaces — pick up your bag there, in the break room.</p>
         {count > 0 && (
           <p><button type="button" className="link-btn" onClick={() => go('grocery-cart')}>🛒 View My Cart ({count})</button></p>
         )}
@@ -239,7 +239,7 @@ export default function BagsPage({ go }) {
           <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: 20, width: '100%', maxWidth: 520, maxHeight: '80vh', overflowY: 'auto', position: 'relative' }}>
             <button type="button" onClick={closePopups} aria-label="Close" style={{ position: 'absolute', top: 8, right: 12, fontSize: 20, lineHeight: 1, background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
             <h3 style={{ marginTop: 0, paddingRight: 24 }}>{pickerBag.name} — {money(pickerBag.price)}</h3>
-            <p className="hint">Pick one on each line.{pickerSep !== null && pickerSep > Number(pickerBag.price) ? ` Bought separately from ${money(pickerSep)} — the` : ' The'} price stays {money(pickerBag.price)} whatever you pick. Delivery only.</p>
+            <p className="hint">Pick one on each line.{pickerSep !== null && pickerSep > Number(pickerBag.price) ? ` Bought separately from ${money(pickerSep)} — the` : ' The'} price stays {money(pickerBag.price)} whatever you pick. Delivered to your workplace — pick it up there.</p>
             {pickerSlots.map(s => {
               const opts = optionsFor(pickerBag, s)
               const onlyOne = opts.length === 1
