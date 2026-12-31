@@ -417,7 +417,6 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       setSectionStatus(s => ({ ...s, [section.key]: 'Please enter your delivery address.' }))
       return
     }
-    if (!locationGuardOk(section, fulfillment)) return
     setPlacing(p => ({ ...p, [section.key]: true }))
     setSectionStatus(s => ({ ...s, [section.key]: 'Placing your order...' }))
     try {
@@ -481,6 +480,7 @@ export default function CartCheckout({ products, onOrderPlaced }) {
       setSectionStatus(s => ({ ...s, [section.key]: 'Please enter your delivery address.' }))
       return
     }
+    if (!locationGuardOk(section, fulfillment)) return
     setPlacing(p => ({ ...p, [section.key]: true }))
     setSectionStatus(s => ({ ...s, [section.key]: 'Placing your order...' }))
     try {
